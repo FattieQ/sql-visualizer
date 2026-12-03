@@ -3,893 +3,1083 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SQL Visualizer</title>
-<meta name="description" content="Step-by-step SQL query parser, execution pipeline, and table relationship visualizer.">
+<title>SQL Visualizer — Lineage &amp; Change Planner</title>
+<meta name="description" content="Interactive SQL lineage visualizer, execution breakdown, and column-addition impact planner.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #0a0a0c;
-    --panel: #121217;
-    --panel-2: #1a1a20;
-    --border: #23232b;
-    --text: #e6edf3;
-    --muted: #8b98a5;
-    --accent: #4f9cf9;
-    --accent-2: #7c5cff;
+    --bg: #0b0d12;
+    --surface: #11151d;
+    --surface-2: #171c26;
+    --surface-3: #1e2430;
+    --border: #252c3b;
+    --border-strong: #343e52;
+    --text: #e6ebf2;
+    --text-soft: #b2bccb;
+    --muted: #7d899c;
+    --accent: #3b82f6;
+    --accent-hover: #60a5fa;
+    --accent-soft: rgba(59, 130, 246, 0.14);
     --green: #10b981;
-    --yellow: #d29922;
-    --red: #f85149;
-    --orange: #db6d28;
-    --cyan: #39c5cf;
-    --indigo: #6366f1;
-    --purple: #a855f7;
-    --violet: #8b5cf6;
-    --pink: #ec4899;
+    --green-soft: rgba(16, 185, 129, 0.14);
     --amber: #f59e0b;
-    --sky: #38bdf8;
+    --amber-soft: rgba(245, 158, 11, 0.14);
     --teal: #14b8a6;
-    --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --font-mono: "SF Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+    --pink: #ec4899;
+    --purple: #a855f7;
+    --sky: #38bdf8;
+    --red: #ef4444;
+    --red-soft: rgba(239, 68, 68, 0.14);
+    --font-ui: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", Consolas, monospace;
+    --radius: 8px;
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
   }
+
   * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
   body {
-    margin: 0;
     font-family: var(--font-ui);
     background: var(--bg);
     color: var(--text);
-    height: 100vh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    letter-spacing: 0.005em;
   }
-  header {
-    padding: 10px 18px;
-    background: var(--panel);
+
+  button, input, select, textarea {
+    font-family: inherit;
+  }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .hidden { display: none !important; }
+
+  /* ---- Top Bar (Clean 3-Zone Contract) ---- */
+  .topbar {
+    height: 52px;
+    padding: 0 18px;
+    background: var(--surface);
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
-    gap: 14px;
+    justify-content: space-between;
+    gap: 24px;
     flex-shrink: 0;
   }
-  header h1 { font-size: 16px; margin: 0; font-weight: 600; letter-spacing: .3px; }
-  header .logo { color: var(--accent); }
-  header .spacer { flex: 1; }
-  header button {
-    background: var(--panel-2);
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 15px;
     color: var(--text);
+    white-space: nowrap;
+    flex-shrink: 0;
+    letter-spacing: -0.01em;
+  }
+  .brand-mark {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: var(--accent-soft);
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    display: grid;
+    place-items: center;
+    color: var(--accent-hover);
+  }
+  .primary-nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 3px;
+    border-radius: 8px;
+  }
+  .nav-tab {
+    background: transparent;
+    color: var(--muted);
+    border: none;
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: color 0.16s var(--ease), background-color 0.16s var(--ease);
+  }
+  .nav-tab:hover { color: var(--text); }
+  .nav-tab.active {
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .btn {
+    background: var(--surface-2);
+    color: var(--text-soft);
     border: 1px solid var(--border);
     padding: 6px 12px;
     border-radius: 6px;
-    cursor: pointer;
-    font-size: 13px;
-    transition: all .15s;
-  }
-  header button:hover { border-color: var(--accent); color: var(--accent); }
-  header button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-  header button.primary:hover { background: #3b87e0; }
-
-  .app-main { flex: 1; display: flex; min-height: 0; position: relative; overflow: hidden; }
-  .left {
-    width: 330px;
-    flex: 0 0 330px;
-    display: flex;
-    flex-direction: column;
-    border-right: 1px solid var(--border);
-    background: var(--panel);
-    z-index: 10;
-    min-width: 0;
-  }
-  .left.hidden {
-    display: none !important;
-  }
-  .editors { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-  
-  .er-container {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    min-width: 0;
-    position: relative;
-    background-color: #060608;
-  }
-  .er-container.hidden {
-    display: none !important;
-  }
-  
-  .right {
-    width: 310px;
-    flex: 0 0 310px;
-    display: flex;
-    flex-direction: column;
-    border-left: 1px solid var(--border);
-    background: var(--bg);
-    z-index: 10;
-    min-width: 0;
-  }
-  .right.hidden {
-    display: none !important;
-  }
-
-  .pane-toggle-btn {
-    background: var(--panel-2);
-    color: var(--muted);
-    border: 1px solid var(--border);
-    padding: 5px 12px;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 12px;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+    font-size: 12.5px;
     font-weight: 500;
-    transition: all .15s;
-    user-select: none;
-  }
-  .pane-toggle-btn:hover { border-color: var(--accent); color: var(--text); }
-  .pane-toggle-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
-
-  .zoom-ctrls {
+    cursor: pointer;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    background: var(--panel-2);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 2px 6px;
+    gap: 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: border-color 0.16s var(--ease), color 0.16s var(--ease), background-color 0.16s var(--ease);
   }
-  .zoom-ctrls button {
-    background: transparent;
-    border: none;
-    color: var(--text);
-    cursor: pointer;
-    font-size: 12px;
-    padding: 2px 6px;
-    border-radius: 4px;
+  .btn:hover { border-color: var(--border-strong); color: var(--text); }
+  .btn.active {
+    background: var(--accent-soft);
+    color: var(--accent-hover);
+    border-color: rgba(59, 130, 246, 0.45);
   }
-  .zoom-ctrls button:hover { background: rgba(255,255,255,0.1); color: var(--accent); }
-  .zoom-val { font-size: 11px; font-family: var(--font-mono); color: var(--muted); min-width: 38px; text-align: center; }
-  
-  .er {
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
+  .btn-sm { padding: 4px 10px; font-size: 12px; }
+
+  /* ---- Resizable 2-Zone Workspace ---- */
+  .workspace {
     flex: 1;
-    overflow: auto;
-    background-color: #060608;
-    background-image: radial-gradient(#1c1c21 1px, transparent 1px);
-    background-size: 24px 24px;
-    background-position: 12px 12px;
-    padding: 16px;
+    display: flex;
+    min-height: 0;
+    overflow: hidden;
     position: relative;
-    cursor: grab;
-    user-select: none;
   }
-  .er.is-panning, .er:active {
-    cursor: grabbing;
-  }
-  .er svg { display: block; }
 
-  /* ---- table origin styles ---- */
-  .er-card { fill: #16161a; stroke: rgba(255,255,255,0.12); stroke-width: 1.5; rx: 8; }
-  .er-card.physical { fill: #0a1322; stroke: rgba(56,189,248,0.70); }
-  .er-card.temp { fill: #1a140a; stroke: rgba(245,158,11,0.80); }
-  .er-card.cte { fill: #0b1a18; stroke: rgba(20,184,166,0.75); }
-  .er-card.udf { fill: #1c0a15; stroke: rgba(236,72,153,0.80); }
-  .er-card.output { fill: #140b24; stroke: rgba(168,85,247,0.85); }
-  .er-card.subq { fill: #120c22; stroke: rgba(139,92,246,0.70); }
-
-  .er-table .thead-rect { fill: rgba(148,163,184,0.12); }
-  .er-table.physical .thead-rect { fill: rgba(56,189,248,0.22); }
-  .er-table.temp .thead-rect { fill: rgba(245,158,11,0.22); }
-  .er-table.cte .thead-rect { fill: rgba(20,184,166,0.20); }
-  .er-table.udf .thead-rect { fill: rgba(236,72,153,0.22); }
-  .er-table.output .thead-rect { fill: rgba(168,85,247,0.25); }
-  .er-table.subq .thead-rect { fill: rgba(139,92,246,0.20); }
-
-  .er-table .tname { fill: #e6edf3; font: 600 13px var(--font-mono); }
-  .er-table .trow { fill: #9aa4b2; font: 11px var(--font-mono); }
-  .er-table.physical .tname { fill: #bae6fd; }
-  .er-table.temp .tname { fill: #fde68a; }
-  .er-table.cte .tname { fill: #99f6e4; }
-  .er-table.udf .tname { fill: #fbcfe8; }
-  .er-table.output .tname { fill: #e9d5ff; }
-
-  .er-type-badge { font: 700 8.5px var(--font-mono); letter-spacing: .5px; }
-  .er-type-badge.physical { fill: #38bdf8; }
-  .er-type-badge.temp { fill: #f59e0b; }
-  .er-type-badge.cte { fill: #14b8a6; }
-  .er-type-badge.udf { fill: #ec4899; }
-  .er-type-badge.output { fill: #a855f7; }
-
-  .er-origin { stroke-width: 0; }
-  .er-origin.physical { fill: #38bdf8; }
-  .er-origin.temp { fill: #f59e0b; }
-  .er-origin.cte { fill: #14b8a6; }
-  .er-origin.udf { fill: #ec4899; }
-  .er-origin.output { fill: #a855f7; }
-  .er-origin.std { fill: #6366f1; }
-
-  .er-joinrow { fill: rgba(99,102,241,0.16); stroke: rgba(99,102,241,0.45); stroke-width: 1; transition: opacity .15s; }
-  .er-table .trow.join-col { fill: #c7d2fe; font-weight: 700; transition: opacity .15s; }
-  
-  .er svg.has-hover .er-joinrow { opacity: .12; }
-  .er svg.has-hover .trow.join-col { fill: var(--muted); font-weight: 400; }
-  .er svg.has-hover .er-joinrow.active { opacity: 1; }
-  .er svg.has-hover .trow.join-col.active { fill: #c7d2fe; font-weight: 700; }
-
-  /* column badges */
-  .er-cbadge { font: 700 8px var(--font-mono); letter-spacing: .3px; }
-  .er-cbadge.pk { fill: #c7d2fe; }
-  .er-cbadge.grp { fill: #fbbf24; }
-  .er-cbadge.sort { fill: #c4b5fd; }
-  .er-cbadge.filt { fill: #6ee7b7; }
-  .er-cbadge.case { fill: #a5b4fc; }
-  .er-cbadge.udf { fill: #f472b6; }
-  .er-cbadge.calc { fill: #38bdf8; }
-
-  /* table nickname banner badge styles */
-  .alias-bg { fill: rgba(99, 102, 241, 0.22); stroke: rgba(99, 102, 241, 0.55); stroke-width: 1; }
-  .alias-bg.physical { fill: rgba(56, 189, 248, 0.22); stroke: rgba(56, 189, 248, 0.60); }
-  .alias-bg.temp { fill: rgba(245, 158, 11, 0.22); stroke: rgba(245, 158, 11, 0.65); }
-  .alias-bg.cte { fill: rgba(20, 184, 166, 0.22); stroke: rgba(20, 184, 166, 0.60); }
-  .alias-bg.udf { fill: rgba(236, 72, 153, 0.22); stroke: rgba(236, 72, 153, 0.65); }
-  .alias-bg.output { fill: rgba(168, 85, 247, 0.22); stroke: rgba(168, 85, 247, 0.65); }
-
-  .alias-txt { font: 700 9.5px var(--font-mono); fill: #c7d2fe; letter-spacing: 0.4px; }
-  .alias-txt.physical { fill: #7dd3fc; }
-  .alias-txt.temp { fill: #fde047; }
-  .alias-txt.cte { fill: #5eead4; }
-  .alias-txt.udf { fill: #f472b6; }
-  .alias-txt.output { fill: #d8b4fe; }
-
-  .er-port { filter: drop-shadow(0 0 4px currentColor); }
-  .er-badge { cursor: pointer; }
-  .er-badge rect { opacity: .95; rx: 10px; }
-  .er-badge-txt { fill: #fff; font: 700 9.5px var(--font-mono); letter-spacing: .4px; }
-  .er-badge-txt.dark { fill: #0a0a0c; }
-  
-  .er-line { fill: none; transition: stroke-width .12s, stroke .12s; }
-  .er-glow { opacity: 0; transition: opacity .12s; pointer-events: none; }
-  .er-hit { cursor: pointer; }
-  .er-join:hover .er-glow { opacity: .6; }
-  .er-join:hover .er-line { stroke-width: 3; }
-  .er-join.active-link .er-line { stroke-width: 3; stroke: #38bdf8 !important; }
-
-  /* hover dimming */
-  .er svg.has-hover .er-table,
-  .er svg.has-hover .er-join { transition: opacity .15s; }
-  .er svg.has-hover .er-table.faded,
-  .er svg.has-hover .er-join.faded { opacity: .15; }
-  .er svg.has-hover .er-table.upstream { opacity: 1; filter: drop-shadow(0 0 6px rgba(16,185,129,0.5)); }
-  .er svg.has-hover .er-table.downstream { opacity: 1; filter: drop-shadow(0 0 6px rgba(168,85,247,0.5)); }
-
-  .er-empty { color: var(--muted); font-size: 12.5px; padding: 12px; }
-  .er-head { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; background: var(--panel); border-bottom: 1px solid var(--border); padding: 4px 10px; }
-  .er-toggle { font-size: 11px; color: var(--muted); cursor: pointer; user-select: none; display: flex; align-items: center; gap: 4px; }
-  .er-toggle input { vertical-align: -1px; accent-color: var(--accent); }
-  
-  /* ER tab bar */
-  .er-tabs {
-    display: flex; flex-wrap: wrap; gap: 6px;
-    padding: 6px 10px;
-    border-bottom: 1px solid var(--border);
-    background: #0d0d11;
+  /* Left Pane: SQL Script Editor */
+  .sql-pane {
+    width: 37%;
+    min-width: 280px;
+    max-width: 65%;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
     flex-shrink: 0;
+    min-height: 0;
   }
-  .er-tab {
-    background: var(--panel-2);
-    color: var(--muted);
-    border: 1px solid var(--border);
-    padding: 3px 10px;
-    border-radius: 5px;
-    cursor: pointer;
-    font-size: 11.5px;
-    font-family: var(--font-ui);
-    transition: all .15s;
-    display: flex; align-items: center; gap: 5px;
-  }
-  .er-tab:hover { border-color: var(--accent); color: var(--accent); }
-  .er-tab.active {
-    background: var(--accent); color: #fff; border-color: var(--accent);
-  }
-  .er-tab.lineage { border-left: 3px solid var(--sky); font-weight: 600; }
-  .er-tab.temp { border-left: 3px solid var(--amber); }
-  .er-tab.cte { border-left: 3px solid var(--teal); }
-  .er-tab.udf { border-left: 3px solid var(--pink); }
-
-  .er-head button {
-    background: var(--panel-2);
-    color: var(--text);
-    border: 1px solid var(--border);
-    padding: 3px 8px;
-    border-radius: 5px;
-    cursor: pointer;
-    font-size: 11.5px;
-    transition: all .15s;
-  }
-  .er-head button:hover { border-color: var(--accent); color: var(--accent); }
-
-  /* Inspector drawer at diagram bottom */
-  .er-inspector {
-    background: var(--panel);
-    border-top: 1px solid var(--border);
-    padding: 10px 14px;
-    max-height: 180px;
-    overflow-y: auto;
-    font-size: 12px;
+  .sql-pane.collapsed {
     display: none;
+  }
+  .pane-bar {
+    height: 40px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--surface);
     flex-shrink: 0;
   }
-  .er-inspector.open { display: block; }
-  .er-inspector-head { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 6px; }
-  .er-inspector-close { margin-left: auto; cursor: pointer; color: var(--muted); font-size: 14px; }
-  .er-inspector-close:hover { color: var(--text); }
-  .er-inspector-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .er-inspector-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
-  .er-inspector-box label { font-size: 10px; text-transform: uppercase; color: var(--muted); letter-spacing: .5px; display: block; margin-bottom: 4px; }
-
-  /* full-screen overlays */
-  #erFullscreenOverlay, #queryFullscreenOverlay, #breakdownFullscreenOverlay {
-    position: fixed; inset: 0; z-index: 1000;
-    background: var(--bg);
-    display: none; flex-direction: column;
-  }
-  #erFullscreenOverlay.open, #queryFullscreenOverlay.open, #breakdownFullscreenOverlay.open { display: flex; }
-  .er-fs-head {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--panel);
-    flex-shrink: 0;
-  }
-  .er-fs-head button, .pane-head-btn {
-    background: var(--panel-2);
+  .pane-title {
+    font-size: 12.5px;
+    font-weight: 600;
     color: var(--text);
-    border: 1px solid var(--border);
-    padding: 3px 8px;
-    border-radius: 5px;
-    cursor: pointer;
+    white-space: nowrap;
+  }
+  .pane-meta {
     font-size: 11.5px;
-    transition: all .15s;
-  }
-  .er-fs-head button:hover, .pane-head-btn:hover { border-color: var(--accent); color: var(--accent); }
-
-  #sqlFs {
-    flex: 1;
-    background: #0b0f14;
-    color: var(--text);
-    border: none;
-    padding: 16px;
-    font-family: "SF Mono", "Cascadia Code", Consolas, monospace;
-    font-size: 13.5px;
-    line-height: 1.55;
-    resize: none;
-    outline: none;
-    tab-size: 2;
-  }
-  #erFullscreenOverlay .er {
-    flex: 1; overflow: auto;
-    background-color: #060608;
-    background-image: radial-gradient(#1c1c21 1px, transparent 1px);
-    background-size: 24px 24px; background-position: 12px 12px;
-    padding: 16px;
-  }
-
-  .sql-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; border-bottom: 1px solid var(--border); }
-  .label {
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: .8px;
     color: var(--muted);
-    padding: 6px 14px 4px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
-  
-  /* SQL Editor Container with Syntax Highlighting Overlay */
+
+  .resizer {
+    width: 5px;
+    cursor: col-resize;
+    background: transparent;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 20;
+    transition: background-color 0.15s;
+  }
+  .resizer:hover, .resizer.dragging {
+    background: var(--accent);
+  }
+  .resizer.hidden { display: none; }
+
+  .sql-editor-shell {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    background: #090c10;
+    position: relative;
+    overflow: hidden;
+  }
+  .line-gutter {
+    width: 44px;
+    padding: 14px 8px 14px 0;
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.6;
+    color: #4b5565;
+    background: #090c10;
+    border-right: 1px solid #191f2a;
+    user-select: none;
+    overflow: hidden;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+  }
   .sql-editor-container {
     position: relative;
     flex: 1;
-    width: 100%;
-    height: 100%;
+    min-width: 0;
     min-height: 0;
-    background: #0b0f14;
     overflow: hidden;
   }
-  .sql-backdrop {
+  .sql-backdrop, .sql-textarea {
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
+    inset: 0;
     margin: 0;
-    padding: 12px 14px;
+    padding: 14px 16px;
     border: none;
-    box-sizing: border-box;
-    font-family: "SF Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
-    font-size: 13px;
-    line-height: 1.55;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.6;
     white-space: pre;
     overflow: auto;
+    tab-size: 2;
+    -moz-tab-size: 2;
+  }
+  .sql-backdrop {
     pointer-events: none;
     z-index: 1;
     background: transparent;
-    color: #e6edf3;
-    tab-size: 2;
-    -moz-tab-size: 2;
+    color: var(--text);
   }
   .sql-backdrop code {
     font-family: inherit;
     font-size: inherit;
     line-height: inherit;
     white-space: inherit;
-    background: transparent;
   }
   .sql-textarea {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    padding: 12px 14px;
-    border: none;
-    outline: none;
-    box-sizing: border-box;
-    font-family: "SF Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
-    font-size: 13px;
-    line-height: 1.55;
-    white-space: pre;
-    overflow: auto;
-    resize: none;
     z-index: 2;
+    outline: none;
+    resize: none;
     background: transparent !important;
     color: transparent !important;
-    caret-color: #38bdf8;
-    tab-size: 2;
-    -moz-tab-size: 2;
     -webkit-text-fill-color: transparent;
+    caret-color: var(--sky);
   }
   .sql-textarea::selection {
-    background: rgba(56, 189, 248, 0.3) !important;
+    background: rgba(59, 130, 246, 0.32) !important;
     color: transparent !important;
     -webkit-text-fill-color: transparent !important;
   }
-
-  /* Intelligent Syntax Highlighting Token Colors */
-  .sql-hl-comment { color: #768390; font-style: italic; }
+  .sql-hl-comment { color: #647184; font-style: italic; }
   .sql-hl-kw { color: #c084fc; font-weight: 600; }
   .sql-hl-type { color: #38bdf8; font-weight: 600; }
-  .sql-hl-func { color: #fbbf24; font-weight: 600; }
+  .sql-hl-func { color: #fbbf24; font-weight: 500; }
   .sql-hl-str { color: #34d399; }
   .sql-hl-num { color: #fb923c; }
   .sql-hl-ident { color: #60a5fa; }
   .sql-hl-op { color: #f472b6; }
-  .sql-hl-punc { color: #94a3b8; }
-  .sql-hl-word { color: #e6edf3; }
-  .right {
+  .sql-hl-punc { color: #7d899c; }
+  .sql-hl-word { color: #e2e8f0; }
+
+  .sql-footer {
+    height: 34px;
+    padding: 0 14px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+
+  /* ---- Right Zone: Main Studio ---- */
+  .studio-pane {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--bg);
+  }
+  .view-panel {
     flex: 1;
     display: flex;
     flex-direction: column;
+    min-height: 0;
     min-width: 0;
-    background: var(--bg);
   }
-  .pipeline {
+  .view-panel.hidden { display: none !important; }
+
+  /* Visual Canvas Toolbar */
+  .canvas-toolbar {
+    min-height: 44px;
+    padding: 6px 14px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  .scope-strip {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    max-width: 100%;
+    padding-bottom: 1px;
+  }
+  .scope-btn {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid transparent;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: all 0.15s var(--ease);
+  }
+  .scope-btn:hover { color: var(--text); background: var(--surface-2); }
+  .scope-btn.active {
+    background: var(--surface-2);
+    color: var(--text);
+    border-color: var(--border-strong);
+    font-weight: 600;
+  }
+
+  .toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+  .segmented {
+    display: inline-flex;
+    align-items: center;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .segmented button {
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    padding: 4px 9px;
+    border-radius: 4px;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .segmented button:hover { color: var(--text); }
+  .segmented button.active {
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .zoom-ctrls {
+    display: inline-flex;
+    align-items: center;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px 4px;
+    gap: 2px;
+  }
+  .zoom-ctrls button {
+    background: transparent;
+    border: none;
+    color: var(--text-soft);
+    cursor: pointer;
+    font-size: 12px;
+    padding: 3px 7px;
+    border-radius: 4px;
+  }
+  .zoom-ctrls button:hover { background: var(--surface-2); color: var(--text); }
+  .zoom-val {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+    min-width: 40px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Visual Body: Canvas + Contextual Side Drawer */
+  .visual-body {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+    position: relative;
+  }
+  .canvas-stage {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  .er {
+    flex: 1;
+    overflow: auto;
+    background-color: #080a0f;
+    background-image: radial-gradient(#1b202b 1px, transparent 1px);
+    background-size: 24px 24px;
+    background-position: 12px 12px;
+    padding: 20px;
+    position: relative;
+    cursor: grab;
+    user-select: none;
+  }
+  .er.is-panning, .er:active { cursor: grabbing; }
+  .er svg { display: block; transform-origin: top left; }
+
+  .canvas-hint-bar {
+    height: 32px;
+    padding: 0 14px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    font-size: 11.5px;
+    color: var(--muted);
+    flex-shrink: 0;
+    overflow-x: auto;
+  }
+  .legend-inline {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    white-space: nowrap;
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .legend-swatch {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    display: inline-block;
+  }
+
+  /* ---- Re-imagined SVG Node Cards & Connectors ---- */
+  .er-card { fill: #12161f; stroke: #2a3346; stroke-width: 1.25; rx: 8; transition: stroke 0.16s, opacity 0.16s; }
+  .er-card.physical { fill: #0e1622; stroke: rgba(56, 189, 248, 0.45); }
+  .er-card.temp { fill: #18140d; stroke: rgba(245, 158, 11, 0.5); }
+  .er-card.cte { fill: #0d1919; stroke: rgba(20, 184, 166, 0.48); }
+  .er-card.udf { fill: #1a1019; stroke: rgba(236, 72, 153, 0.48); }
+  .er-card.output { fill: #151024; stroke: rgba(168, 85, 247, 0.6); }
+  .er-card.planned { fill: #0e1d18; stroke: #10b981; stroke-width: 1.75; stroke-dasharray: 5 3; }
+
+  .er-table .thead-rect { fill: rgba(255, 255, 255, 0.03); }
+  .er-table.physical .thead-rect { fill: rgba(56, 189, 248, 0.09); }
+  .er-table.temp .thead-rect { fill: rgba(245, 158, 11, 0.09); }
+  .er-table.cte .thead-rect { fill: rgba(20, 184, 166, 0.09); }
+  .er-table.udf .thead-rect { fill: rgba(236, 72, 153, 0.09); }
+  .er-table.output .thead-rect { fill: rgba(168, 85, 247, 0.12); }
+  .er-table.planned .thead-rect { fill: rgba(16, 185, 129, 0.14); }
+
+  .er-table { cursor: pointer; }
+  .er-table.selected .er-card { stroke: var(--accent-hover); stroke-width: 2; }
+  .er-table.plan-hit .er-card { stroke: #10b981; stroke-width: 2; }
+
+  .er-table .tname { fill: #edf2f7; font: 600 12.5px var(--font-mono); }
+  .er-table .tmeta { fill: #7d899c; font: 600 9px var(--font-mono); letter-spacing: 0.4px; }
+  .er-table.physical .tmeta { fill: #7dd3fc; }
+  .er-table.temp .tmeta { fill: #fcd34d; }
+  .er-table.cte .tmeta { fill: #5eead4; }
+  .er-table.udf .tmeta { fill: #f9a8d4; }
+  .er-table.output .tmeta { fill: #d8b4fe; }
+  .er-table.planned .tmeta { fill: #6ee7b7; }
+
+  .er-sec-label { fill: #647184; font: 600 9px var(--font-ui); letter-spacing: 0.5px; }
+  .er-divider { stroke: rgba(255, 255, 255, 0.08); stroke-width: 1; }
+
+  .er-col-row { cursor: pointer; }
+  .er-col-bg { fill: transparent; transition: fill 0.12s; }
+  .er-col-row:hover .er-col-bg { fill: rgba(255, 255, 255, 0.05); }
+  .er-col-row.is-key .er-col-bg { fill: rgba(59, 130, 246, 0.08); }
+  .er-col-row.is-traced .er-col-bg { fill: rgba(56, 189, 248, 0.2); stroke: rgba(56, 189, 248, 0.5); stroke-width: 1; }
+  .er-col-row.is-planned .er-col-bg { fill: rgba(16, 185, 129, 0.16); stroke: rgba(16, 185, 129, 0.5); stroke-width: 1; }
+
+  .er-col-name { fill: #cbd5e1; font: 500 11px var(--font-mono); }
+  .er-col-row.is-key .er-col-name { fill: #f8fafc; font-weight: 600; }
+  .er-col-row.is-filter .er-col-name { fill: #64748b; }
+  .er-col-row.is-planned .er-col-name { fill: #6ee7b7; font-weight: 600; }
+  .er-col-role { fill: #7d899c; font: 600 8.5px var(--font-mono); text-anchor: end; }
+  .er-col-row.is-key .er-col-role { fill: #7dd3fc; }
+  .er-col-row.is-planned .er-col-role { fill: #34d399; }
+
+  .er-line { fill: none; transition: stroke-width 0.15s, opacity 0.15s; }
+  .er-bridge { fill: none; stroke: #38bdf8; stroke-width: 1.5; stroke-dasharray: 3 3; opacity: 0.72; }
+  .er-bridge-badge rect { fill: #0d1826; stroke: rgba(56, 189, 248, 0.55); stroke-width: 1; }
+  .er-bridge-badge text { fill: #7dd3fc; font: 700 9px var(--font-mono); }
+
+  .er-edge-pill rect { fill: #131822; stroke: #2d374b; stroke-width: 1; }
+  .er-edge-pill text { fill: #cbd5e1; font: 600 9.5px var(--font-mono); }
+  .er-join { cursor: pointer; }
+  .er-join:hover .er-line { stroke-width: 2.8; }
+  .er-join.plan-edge .er-line { stroke: #10b981 !important; stroke-width: 2.6; }
+
+  .er svg.has-hover .er-table.faded,
+  .er svg.has-hover .er-join.faded,
+  .er svg.has-hover .er-bridge-group.faded { opacity: 0.16; }
+  .er svg.has-hover .er-table.upstream .er-card { stroke: #10b981; stroke-width: 1.75; }
+  .er svg.has-hover .er-table.downstream .er-card { stroke: #a855f7; stroke-width: 1.75; }
+
+  /* ---- Contextual Right Drawer (Inspector + Column Addition Planner) ---- */
+  .studio-drawer {
+    width: 380px;
+    flex: 0 0 380px;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .studio-drawer.closed { display: none; }
+
+  .drawer-tabs {
+    height: 40px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .drawer-tab-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .drawer-tab {
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    padding: 6px 10px;
+    font-size: 12.5px;
+    font-weight: 500;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .drawer-tab:hover { color: var(--text); }
+  .drawer-tab.active {
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: 600;
+  }
+  .icon-close {
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 5px;
+    font-size: 14px;
+  }
+  .icon-close:hover { background: var(--surface-2); color: var(--text); }
+
+  .drawer-scroll {
     flex: 1;
     overflow-y: auto;
     padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
   }
-  .stage {
-    background: var(--panel);
+
+  .section-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .section-block:last-child { border-bottom: none; padding-bottom: 0; }
+  .section-kicker {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.03em;
+  }
+  .insp-title {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    word-break: break-word;
+  }
+  .insp-sub {
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .kv-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .kv-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--surface-2);
+    font-size: 12px;
+  }
+  .kv-row code {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text);
+    word-break: break-word;
+  }
+  .kv-row span.role {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  /* Planner Form Controls */
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .form-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-soft);
+  }
+  .form-input, .form-select {
+    width: 100%;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 10px;
+    font-size: 12.5px;
+  }
+  .form-input:focus, .form-select:focus { border-color: var(--accent); outline: none; }
+  .form-row-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .plan-banner {
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    line-height: 1.5;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+  .plan-banner.ok {
+    background: rgba(16, 185, 129, 0.08);
+    border-color: rgba(16, 185, 129, 0.35);
+    color: #a7f3d0;
+  }
+  .plan-banner.warn {
+    background: rgba(245, 158, 11, 0.08);
+    border-color: rgba(245, 158, 11, 0.35);
+    color: #fde68a;
+  }
+  .plan-banner.err {
+    background: rgba(239, 68, 68, 0.08);
+    border-color: rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+  }
+
+  .hop-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .hop-item:last-child { border-bottom: none; }
+  .hop-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .hop-num {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--accent-hover);
+    font-variant-numeric: tabular-nums;
+  }
+  .hop-note {
+    font-size: 12px;
+    color: var(--text-soft);
+    line-height: 1.45;
+  }
+  .hop-warn {
+    font-size: 11.5px;
+    color: #fcd34d;
+    line-height: 1.45;
+  }
+  .code-patch {
+    background: #090c10;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: #cbd5e1;
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 0;
+  }
+
+  /* ---- Full-Width Execution Breakdown View ---- */
+  .breakdown-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-width: 1080px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .stage-card {
+    background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 8px;
-    padding: 12px 14px;
-    position: relative;
-    animation: fadeIn .25s ease;
+    padding: 14px 16px;
   }
-  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px);} to {opacity:1; transform:none;} }
-  .stage-head {
+  .stage-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .stage-heading {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin-bottom: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
   }
-  .stage-num {
-    width: 22px; height: 22px;
-    border-radius: 50%;
-    background: var(--accent);
-    color: #fff;
-    display: grid; place-items: center;
-    font-size: 11px; font-weight: 700;
-    flex-shrink: 0;
+  .stage-idx {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--accent-hover);
+    font-variant-numeric: tabular-nums;
   }
-  .stage-title { font-weight: 600; font-size: 13.5px; }
-  .stage-type {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: .6px;
-    padding: 2px 8px;
-    border-radius: 20px;
-    background: var(--panel-2);
+  .stage-kind {
+    font-family: var(--font-mono);
+    font-size: 11px;
     color: var(--muted);
-    margin-left: auto;
   }
-  .stage-desc { color: var(--muted); font-size: 12px; margin-bottom: 8px; line-height: 1.45; overflow-wrap: anywhere; }
-  .stage-body { font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
-  .chip {
-    display: inline-block;
-    padding: 2px 8px;
-    margin: 2px 3px 2px 0;
-    border-radius: 5px;
-    font-family: monospace;
+  .stage-summary {
+    font-size: 12.5px;
+    color: var(--text-soft);
+    margin-bottom: 10px;
+    line-height: 1.5;
+  }
+  .clause-table {
+    width: 100%;
+    border-collapse: collapse;
     font-size: 12px;
-    background: var(--panel-2);
-    border: 1px solid var(--border);
+  }
+  .clause-table th {
+    text-align: left;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+    width: 170px;
+  }
+  .clause-table td {
+    padding: 7px 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text);
+    line-height: 1.5;
     word-break: break-word;
-    max-width: 100%;
-    overflow-wrap: anywhere;
   }
-  .chip.col { color: var(--cyan); border-color: #1c4a4d; }
-  .chip.table { color: var(--green); border-color: #1c4a26; }
-  .chip.kw { color: var(--accent-2); border-color: #3a2c66; }
-  .chip.cond { color: var(--yellow); border-color: #4a3c1c; }
-  .chip.case { color: var(--orange); border-color: #4a2c1c; }
-  .chip.agg { color: var(--red); border-color: #4a1c1c; }
-  .chip.udf { color: var(--pink); border-color: #4a1c3c; }
-
-  .case-box {
-    background: #0d0f14;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 8px 10px;
-    font-family: monospace;
-    font-size: 12px;
-    margin: 4px 0;
-  }
-  .case-box .when { color: var(--yellow); font-weight: bold; }
-  .case-box .then { color: var(--green); font-weight: bold; }
-  .case-box .else { color: var(--orange); font-weight: bold; }
-
-  .window-box {
-    background: #110d1c;
-    border: 1px solid #2d244a;
-    border-radius: 6px;
-    padding: 8px 10px;
-    font-family: monospace;
-    margin: 4px 0;
-  }
-  .window-box .over-title { color: var(--violet); font-weight: bold; }
-  .order-dir { font-size: 11px; }
-  .order-dir.asc { color: var(--green); }
-  .order-dir.desc { color: var(--red); }
+  .clause-table tr:last-child td, .clause-table tr:last-child th { border-bottom: none; }
 
   .empty-state {
     text-align: center;
     color: var(--muted);
-    margin-top: 60px;
-    font-size: 13.5px;
+    padding: 48px 20px;
+    font-size: 13px;
   }
-  .error {
-    background: #2a1416;
-    border: 1px solid #4a1c1c;
-    color: var(--red);
-    padding: 12px 16px;
-    border-radius: 8px;
-    font-family: monospace;
-    font-size: 12.5px;
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: #262e3d; border-radius: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  @media (max-width: 960px) {
+    .workspace { flex-direction: column; }
+    .sql-pane { width: 100% !important; max-width: 100%; height: 38%; border-right: none; border-bottom: 1px solid var(--border); }
+    .resizer { display: none; }
+    .studio-drawer { width: 100%; flex: 0 0 42%; border-left: none; border-top: 1px solid var(--border); }
+    .visual-body { flex-direction: column; }
   }
-  .legend {
-    display: flex; gap: 12px; flex-wrap: wrap;
-    padding: 8px 16px;
-    font-size: 11px; color: var(--muted);
-    border-top: 1px solid var(--border);
-    background: var(--panel);
-    flex-shrink: 0;
-  }
-  .legend span { display: inline-flex; align-items: center; gap: 4px; }
-  .legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-  .scrollbar::-webkit-scrollbar, .pipeline::-webkit-scrollbar, .er::-webkit-scrollbar { width: 8px; height: 8px; }
-  .pipeline::-webkit-scrollbar-thumb, .er::-webkit-scrollbar-thumb { background: #23232b; border-radius: 4px; }
-  .pipeline::-webkit-scrollbar-track, .er::-webkit-scrollbar-track { background: transparent; }
 </style>
 </head>
 <body>
-<header>
-  <h1><span class="logo">⛁</span> SQL Visualizer</h1>
-  <div class="spacer"></div>
-  <div style="display:flex;align-items:center;gap:8px;">
-    <button class="pane-toggle-btn active" id="toggleSqlBtn" title="Toggle SQL Query View">SQL Query</button>
-    <button class="pane-toggle-btn active" id="toggleVisualBtn" title="Toggle Visual Table Diagram View">Visual</button>
-    <button class="pane-toggle-btn active" id="toggleBreakdownBtn" title="Toggle Execution Breakdown View">Breakdown</button>
-    <button id="clearBtn">Clear</button>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+        <rect x="1.5" y="2" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.5"/>
+        <rect x="9.5" y="9" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.5"/>
+        <path d="M6.5 4.5H10.5C11.6 4.5 12 5.2 12 6.2V9" stroke="currentColor" stroke-width="1.5"/>
+      </svg>
+    </div>
+    <span>SQL Visualizer</span>
+  </div>
+
+  <nav class="primary-nav" aria-label="Workspace views">
+    <button class="nav-tab active" id="navVisualBtn" type="button">Visual Lineage</button>
+    <button class="nav-tab" id="navStepsBtn" type="button">Execution Steps</button>
+  </nav>
+
+  <div class="topbar-actions">
+    <button class="btn active" id="toggleSqlBtn" type="button" title="Show or hide SQL editor">SQL Editor</button>
+    <button class="btn" id="clearBtn" type="button">Clear</button>
   </div>
 </header>
 
-<div class="app-main">
-  <!-- Left Panel: SQL Script Editor -->
-  <div class="left" id="leftPanel">
-    <div class="sql-wrap" style="height:100%;flex:1;">
-      <div class="label" style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:6px;">
-        <span>SQL Query Script</span>
-        <span style="display:flex;align-items:center;gap:8px;">
-          <button class="pane-head-btn" id="queryFullscreenBtn" title="Toggle Fullscreen Query Editor">⛶ Fullscreen</button>
-        </span>
-      </div>
+<div class="workspace">
+  <!-- Left Resizable SQL Editor -->
+  <aside class="sql-pane" id="sqlPane">
+    <div class="pane-bar">
+      <span class="pane-title">SQL Script</span>
+      <span class="pane-meta" id="sqlMeta">0 lines</span>
+    </div>
+    <div class="sql-editor-shell">
+      <div class="line-gutter" id="lineGutter" aria-hidden="true">1</div>
       <div class="sql-editor-container">
         <pre id="sqlBackdrop" class="sql-backdrop"><code></code></pre>
-        <textarea id="sql" class="sql-textarea" spellcheck="false" placeholder="Paste SQL query or script here...">-- ============================================================================
--- STEP 0: Temporary UDF for Loyalty Calculations
--- ============================================================================
-CREATE TEMP FUNCTION CalculateDiscount(tier STRING, total_spent NUMERIC)
-RETURNS NUMERIC AS (
-  CASE 
-    WHEN tier = 'PLATINUM' THEN total_spent * 0.15
-    WHEN tier = 'GOLD'     THEN total_spent * 0.10
-    WHEN tier = 'SILVER'   THEN total_spent * 0.05
-    ELSE 0
-  END
-);
-
--- ============================================================================
--- STEP 1: Consolidate Multi-Channel Transactions via UNION ALL
--- Store intermediate unified channel data in a Temporary Table
--- ============================================================================
-CREATE OR REPLACE TEMP TABLE tmp_unified_transactions AS
-SELECT
-  order_id,
-  customer_id,
-  'WEB' AS channel,
-  order_total,
-  primary_category,
-  order_timestamp
-FROM `your_project.sales.web_orders`
-WHERE _PARTITIONDATE >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
-  AND order_status = 'COMPLETED'
-
-UNION ALL
-
-SELECT
-  order_id,
-  customer_id,
-  'MOBILE_APP' AS channel,
-  order_total,
-  primary_category,
-  order_timestamp
-FROM `your_project.sales.app_orders`
-WHERE _PARTITIONDATE >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
-  AND order_status = 'COMPLETED'
-
-UNION ALL
-
-SELECT
-  CAST(pos_receipt_id AS STRING) AS order_id,
-  customer_id,
-  'IN_STORE' AS channel,
-  total_amount AS order_total,
-  store_category AS primary_category,
-  transaction_timestamp AS order_timestamp
-FROM `your_project.pos.instore_transactions`
-WHERE _PARTITIONDATE >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
-  AND payment_status = 'PAID';
-
--- ============================================================================
--- STEP 2: Aggregate Customer Performance Across All Channels
--- Store aggregated customer metrics in a second Temporary Table
--- ============================================================================
-CREATE OR REPLACE TEMP TABLE tmp_customer_aggregates AS
-SELECT
-  c.customer_id,
-  c.loyalty_tier,
-  c.region,
-  COUNT(DISTINCT t.order_id) AS total_orders,
-  SUM(t.order_total) AS gross_spend,
-  
-  -- Break out spend by channel via conditional aggregation
-  SUM(CASE WHEN t.channel = 'WEB' THEN t.order_total ELSE 0 END) AS web_spend,
-  SUM(CASE WHEN t.channel = 'MOBILE_APP' THEN t.order_total ELSE 0 END) AS app_spend,
-  SUM(CASE WHEN t.channel = 'IN_STORE' THEN t.order_total ELSE 0 END) AS store_spend,
-
-  -- Array of top purchased categories structured as JSON-like structs
-  ARRAY_AGG(
-    STRUCT(t.primary_category, t.order_total) 
-    ORDER BY t.order_total DESC 
-    LIMIT 3
-  ) AS top_purchases,
-
-  -- Rank customers within their region across all combined spend
-  DENSE_RANK() OVER (
-    PARTITION BY c.region 
-    ORDER BY SUM(t.order_total) DESC
-  ) AS regional_spend_rank
-FROM
-  `your_project.crm.customers` c
-JOIN
-  tmp_unified_transactions t ON c.customer_id = t.customer_id
-GROUP BY
-  c.customer_id,
-  c.loyalty_tier,
-  c.region;
-
--- ============================================================================
--- STEP 3: Final Synthesis
--- CTEs to parse event telemetry and combine with Temp Table metrics
--- ============================================================================
-WITH raw_events AS (
-  SELECT
-    user_id,
-    event_timestamp,
-    event_name,
-    JSON_VALUE(event_params, '$.category') AS item_category
-  FROM
-    `your_project.analytics.raw_web_traffic`
-  WHERE
-    _PARTITIONDATE >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
-),
-
-user_navigation AS (
-  SELECT
-    user_id,
-    event_timestamp,
-    event_name,
-    LAG(event_name, 1) OVER (
-      PARTITION BY user_id ORDER BY event_timestamp
-    ) AS previous_event
-  FROM
-    raw_events
-)
-
-SELECT
-  ca.customer_id,
-  ca.region,
-  ca.loyalty_tier,
-  ca.total_orders,
-  ca.gross_spend,
-  ca.web_spend,
-  ca.app_spend,
-  ca.store_spend,
-  ROUND(CalculateDiscount(ca.loyalty_tier, ca.gross_spend), 2) AS calculated_discount,
-  ca.regional_spend_rank,
-  ca.top_purchases,
-  
-  -- Calculate conversion drop-off rate (cart -> checkout)
-  COUNTIF(nav.previous_event = 'add_to_cart' AND nav.event_name = 'abandon_cart') AS cart_abandonments,
-  
-  -- Flag high-value at-risk customers
-  CASE 
-    WHEN ca.regional_spend_rank <= 10 
-     AND COUNTIF(nav.event_name = 'abandon_cart') > 2 
-    THEN TRUE 
-    ELSE FALSE 
-  END AS is_vip_churn_risk
-
-FROM
-  tmp_customer_aggregates ca
-LEFT JOIN
-  user_navigation nav ON ca.customer_id = nav.user_id
-GROUP BY
-  ca.customer_id,
-  ca.region,
-  ca.loyalty_tier,
-  ca.total_orders,
-  ca.gross_spend,
-  ca.web_spend,
-  ca.app_spend,
-  ca.store_spend,
-  ca.regional_spend_rank,
-  ca.top_purchases
-
--- QUALIFY filters aggregated results without an outer query wrapper
-QUALIFY 
-  gross_spend > 500
-
-ORDER BY
-  ca.gross_spend DESC
-LIMIT 100;</textarea>
+        <textarea id="sql" class="sql-textarea" spellcheck="false" aria-label="SQL Query Script" placeholder="Paste SQL query or multi-statement script here..."></textarea>
       </div>
     </div>
-  </div>
-
-  <!-- Center Hero Canvas: Data Lineage & Table Diagram -->
-  <div class="er-container" id="centerPanel">
-    <div class="er-head">
-      <div class="label" style="padding:0;color:var(--text);font-weight:600;font-size:13px;display:flex;align-items:center;gap:6px;">
-        <span>Visual</span>
-      </div>
-      <span style="display:flex;align-items:center;gap:12px;">
-        <div class="zoom-ctrls">
-          <button id="zoomOutBtn" title="Zoom Out">−</button>
-          <span class="zoom-val" id="zoomVal">100%</span>
-          <button id="zoomInBtn" title="Zoom In">+</button>
-          <button id="zoomResetBtn" title="Reset Zoom">Reset</button>
-        </div>
-        <button id="erFullscreen" title="Toggle full screen">⛶ Full screen</button>
-      </span>
+    <div class="sql-footer">
+      <span>Auto-updates as you type · Cmd/Ctrl+Enter to refresh</span>
+      <button class="btn btn-sm" id="runBtn" type="button">Parse SQL</button>
     </div>
-    <div id="erDiagram" class="er"></div>
-    <div id="erInspector" class="er-inspector">
-      <div class="er-inspector-head">
-        <span id="inspTitle">Table Details</span>
-        <span class="er-inspector-close" id="inspClose">✕</span>
-      </div>
-      <div class="er-inspector-grid">
-        <div class="er-inspector-box">
-          <label>Upstream Inputs</label>
-          <div id="inspInputs" style="color:var(--muted)">None</div>
-        </div>
-        <div class="er-inspector-box">
-          <label>Downstream Dependents</label>
-          <div id="inspOutputs" style="color:var(--muted)">None</div>
+  </aside>
+
+  <div class="resizer" id="paneResizer" title="Drag to resize SQL panel"></div>
+
+  <!-- Right Main Studio -->
+  <main class="studio-pane">
+    <!-- VIEW 1: Visual Lineage + Side Drawer -->
+    <section class="view-panel" id="visualPanel">
+      <div class="canvas-toolbar">
+        <div class="scope-strip" id="scopeStrip"></div>
+        <div class="toolbar-right">
+          <div class="segmented" role="group" aria-label="Column detail level">
+            <button type="button" data-density="compact" title="Show Join &amp; Key columns only">Keys Only</button>
+            <button type="button" data-density="standard" class="active" title="Show Keys separated from Output columns">Keys + Columns</button>
+            <button type="button" data-density="full" title="Also include WHERE/filter-only columns">All + Filters</button>
+          </div>
+          <div class="zoom-ctrls">
+            <button id="zoomOutBtn" type="button" title="Zoom Out">-</button>
+            <span class="zoom-val" id="zoomVal">100%</span>
+            <button id="zoomInBtn" type="button" title="Zoom In">+</button>
+            <button id="zoomFitBtn" type="button" title="Fit diagram to viewport">Fit</button>
+          </div>
+          <button class="btn btn-sm" id="openPlannerBtn" type="button">Add Column Planner</button>
         </div>
       </div>
-    </div>
-  </div>
 
-  <!-- Right Panel: Execution Pipeline & Legend -->
-  <div class="right" id="rightPanel">
-    <div style="padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--border);font-weight:600;font-size:12px;color:var(--text);display:flex;align-items:center;justify-content:space-between;">
-      <span>Execution Pipeline Steps</span>
-      <span style="display:flex;align-items:center;gap:8px;">
-        <button class="pane-head-btn" id="breakdownFullscreenBtn" title="Toggle Fullscreen Breakdown">⛶ Fullscreen</button>
-      </span>
-    </div>
-    <div class="pipeline" id="pipeline">
-      <div class="empty-state">Run <b>Visualize</b> to break this query into logical execution stages.</div>
-    </div>
-    <div class="legend">
-      <span><i style="background:var(--sky)"></i>Physical Base Table</span>
-      <span><i style="background:var(--amber)"></i>Temp Table</span>
-      <span><i style="background:var(--teal)"></i>CTE</span>
-      <span><i style="background:var(--pink)"></i>Temp UDF</span>
-      <span><i style="background:var(--purple)"></i>Result Output</span>
-      <span><i style="background:var(--yellow)"></i>Condition</span>
-      <span><i style="background:var(--red)"></i>Aggregate</span>
-    </div>
-  </div>
-</div>
+      <div class="visual-body">
+        <div class="canvas-stage">
+          <div id="erDiagram" class="er"></div>
+          <div class="canvas-hint-bar">
+            <div class="legend-inline">
+              <span class="legend-item"><i class="legend-swatch" style="background:var(--sky)"></i>Source Table</span>
+              <span class="legend-item"><i class="legend-swatch" style="background:var(--amber)"></i>Temp Table</span>
+              <span class="legend-item"><i class="legend-swatch" style="background:var(--teal)"></i>CTE</span>
+              <span class="legend-item"><i class="legend-swatch" style="background:var(--pink)"></i>Temp UDF</span>
+              <span class="legend-item"><i class="legend-swatch" style="background:var(--purple)"></i>Final Output</span>
+              <span class="legend-item"><i class="legend-swatch" style="background:var(--green)"></i>Planned Path</span>
+            </div>
+            <span id="traceStatus">Click any column to trace lineage · Drag canvas to pan</span>
+          </div>
+        </div>
 
-<div id="erFullscreenOverlay">
-  <div class="er-fs-head">
-    <div class="label">Data Lineage & Table Dependencies — Full Screen</div>
-    <span style="display:flex;align-items:center;gap:12px;">
-      <button id="erFullscreenExit">✕ Exit full screen (Esc)</button>
-    </span>
-  </div>
-  <div id="erDiagramFs" class="er"></div>
-</div>
+        <!-- Contextual Drawer: Inspector & Column Addition Planner -->
+        <aside class="studio-drawer" id="studioDrawer">
+          <div class="drawer-tabs">
+            <div class="drawer-tab-group">
+              <button class="drawer-tab" id="tabInspectorBtn" type="button">Inspector</button>
+              <button class="drawer-tab active" id="tabPlannerBtn" type="button">Add Column Planner</button>
+            </div>
+            <button class="icon-close" id="closeDrawerBtn" type="button" title="Close drawer">✕</button>
+          </div>
 
-<div id="queryFullscreenOverlay">
-  <div class="er-fs-head">
-    <div class="label" style="padding:0;color:var(--text);font-weight:600;font-size:13px;">SQL Query Script — Full Screen</div>
-    <span style="display:flex;align-items:center;gap:12px;">
-      <span style="font-size:11px;color:var(--accent);">BigQuery / ANSI SQL</span>
-      <button id="queryFullscreenExit">✕ Exit full screen (Esc)</button>
-    </span>
-  </div>
-  <div class="sql-editor-container" style="flex:1;">
-    <pre id="sqlFsBackdrop" class="sql-backdrop"><code></code></pre>
-    <textarea id="sqlFs" class="sql-textarea" spellcheck="false" placeholder="Paste SQL query or script here..."></textarea>
-  </div>
-</div>
+          <!-- Drawer Mode A: Table / Column / Link Inspector -->
+          <div class="drawer-scroll hidden" id="inspectorBody">
+            <div class="empty-state" id="inspectorEmpty">
+              Click a table card, column row, or join connector on the diagram to inspect keys, expressions, and upstream/downstream links.
+            </div>
+            <div id="inspectorContent" class="hidden"></div>
+          </div>
 
-<div id="breakdownFullscreenOverlay">
-  <div class="er-fs-head">
-    <div class="label" style="padding:0;color:var(--text);font-weight:600;font-size:13px;">Execution Pipeline Breakdown — Full Screen</div>
-    <span style="display:flex;align-items:center;gap:12px;">
-      <button id="breakdownFullscreenExit">✕ Exit full screen (Esc)</button>
-    </span>
-  </div>
-  <div class="pipeline" id="pipelineFs" style="flex:1;overflow-y:auto;padding:16px;"></div>
-  <div class="legend" style="flex-shrink:0;">
-    <span><i style="background:var(--sky)"></i>Physical Base Table</span>
-    <span><i style="background:var(--amber)"></i>Temp Table</span>
-    <span><i style="background:var(--teal)"></i>CTE</span>
-    <span><i style="background:var(--pink)"></i>Temp UDF</span>
-    <span><i style="background:var(--purple)"></i>Result Output</span>
-    <span><i style="background:var(--yellow)"></i>Condition</span>
-    <span><i style="background:var(--red)"></i>Aggregate</span>
-  </div>
+          <!-- Drawer Mode B: Column Addition & Impact Planner -->
+          <div class="drawer-scroll" id="plannerBody">
+            <div class="section-block">
+              <div class="section-kicker">1. Where do you want the new column?</div>
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label class="form-label" for="planTargetSelect">Target table / stage</label>
+                  <select class="form-select" id="planTargetSelect"></select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="planNewColInput">New column name</label>
+                  <input class="form-input" id="planNewColInput" type="text" value="" placeholder="e.g. column_name" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="planAggSelect">Handling at grouped / aggregated stages</label>
+                <select class="form-select" id="planAggSelect">
+                  <option value="auto">Auto (add to GROUP BY if attribute, else ANY_VALUE)</option>
+                  <option value="passthrough">Pass-through (add column to SELECT &amp; GROUP BY)</option>
+                  <option value="ANY_VALUE">Aggregate with ANY_VALUE(...)</option>
+                  <option value="MAX">Aggregate with MAX(...)</option>
+                  <option value="SUM">Aggregate with SUM(...)</option>
+                  <option value="COUNT">Aggregate with COUNT(...)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="section-block">
+              <div class="section-kicker">2. Where does this column live right now?</div>
+              <div class="segmented" style="width:100%;" role="group" aria-label="Column origin mode">
+                <button type="button" id="srcModeExistingBtn" class="active" style="flex:1;">Existing table in query</button>
+                <button type="button" id="srcModeExternalBtn" style="flex:1;">New external table</button>
+              </div>
+
+              <div id="srcExistingFields" class="form-group" style="margin-top:4px;">
+                <label class="form-label" for="planSourceSelect">Source table currently holding the column</label>
+                <select class="form-select" id="planSourceSelect"></select>
+              </div>
+
+              <div id="srcExternalFields" class="hidden" style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+                <div class="form-group">
+                  <label class="form-label" for="planExtTableInput">External source table name</label>
+                  <input class="form-input" id="planExtTableInput" type="text" value="" placeholder="e.g. schema.new_table" />
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label class="form-label" for="planBridgeSelect">Connects to table</label>
+                    <select class="form-select" id="planBridgeSelect"></select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="planJoinKindSelect">Join type</label>
+                    <select class="form-select" id="planJoinKindSelect">
+                      <option value="LEFT JOIN">LEFT JOIN</option>
+                      <option value="INNER JOIN">INNER JOIN</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label class="form-label" for="planBridgeLeftCol">Existing join key</label>
+                    <input class="form-input" id="planBridgeLeftCol" type="text" value="" placeholder="e.g. id" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="planBridgeRightCol">New table key</label>
+                    <input class="form-input" id="planBridgeRightCol" type="text" value="" placeholder="e.g. id" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="section-block" id="planResultsSection">
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <span class="section-kicker">3. Impact &amp; Required Changes</span>
+                <button class="btn btn-sm" id="copyPatchBtn" type="button">Copy SQL Patch</button>
+              </div>
+              <div id="planSummaryBox"></div>
+              <div id="planHopsList"></div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- VIEW 2: Full-Width Execution Breakdown -->
+    <section class="view-panel hidden" id="stepsPanel">
+      <div class="pane-bar">
+        <span class="pane-title">Execution Pipeline Breakdown</span>
+        <span class="pane-meta" id="stepsMeta">0 stages</span>
+      </div>
+      <div class="breakdown-scroll" id="pipeline"></div>
+    </section>
+  </main>
 </div>
 
 <script>
 "use strict";
 
-// ---------- Tokenizer ----------
+// ---------- Tokenizer & Helpers ----------
 function tokenize(sql) {
   const tokens = [];
   const re = /\/\*[\s\S]*?\*\/|\s+|--[^\n]*|#[^\n]*|'(?:[^']|'')*'|`[^`]*`|"[^"]*"|[(),.;*]|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|>=|<=|<>|!=|=|>|<|\+|-|\/|%|\b[a-zA-Z_][a-zA-Z0-9_]*\b/g;
@@ -911,36 +1101,26 @@ const KEYWORDS = new Set([
   "select","from","where","group","by","order","having","join","inner","left",
   "right","full","outer","on","as","and","or","not","in","like","between","is",
   "null","distinct","limit","union","case","when","then","else","end","asc","desc",
-  "cross","using","with","over","partition","all","top","into","create","table",
-  "temp","temporary","function","returns","replace","or","qualify","window",
+  "cross","using","with","over","partition","all","top","into","create","table","view",
+  "temp","temporary","function","returns","replace","qualify","window","if","exists",
   "tablesample","struct","pivot","unpivot","cluster","recursive","except",
-  "intersect","offset","value","values","each","hash","sample","tumble","hop","session","unnest"
+  "intersect","offset","value","values","each","hash","sample","tumble","hop","session","unnest",
+  "interval","day","month","year","hour","minute","second","date","true","false"
 ]);
 
-const AGGREGATES = new Set(["count","sum","avg","min","max","group_concat","string_agg","array_agg",
+const AGGREGATES = new Set([
+  "count","sum","avg","min","max","group_concat","string_agg","array_agg",
   "approx_count_distinct","approx_quantiles","approx_top_count","countif","any_value","bit_and",
   "bit_or","bit_xor","logical_and","logical_or","stddev","stddev_samp","stddev_pop","variance",
-  "var_samp","var_pop","corr","covar_pop","covar_samp","array_length","json_value","lag","lead","dense_rank","rank","row_number"]);
+  "var_samp","var_pop","corr","covar_pop","covar_samp"
+]);
+
+const WINDOW_FUNCS = new Set(["lag","lead","dense_rank","rank","row_number","first_value","last_value","ntile"]);
+const JOIN_MODS = ["inner","left","right","full","outer","cross","natural"];
 
 function isKeyword(w){ return KEYWORDS.has(w.toLowerCase()); }
-function isAgg(w){ return AGGREGATES.has(w.toLowerCase()); }
-
-const JOIN_MODS = ["inner","left","right","full","outer","cross","natural"];
-const JOIN_HELP = {
-  inner: "Keep only rows that match in BOTH tables.",
-  left: "Keep all rows from the left table; fill unmatched right columns with NULL.",
-  right: "Keep all rows from the right table; fill unmatched left columns with NULL.",
-  full: "Keep all rows from BOTH tables; fill unmatched sides with NULL.",
-  cross: "Pair every row of the left table with every row of the right (cartesian product).",
-  outer: "Same as FULL: keep all rows from both tables."
-};
-
-function stripTicks(s){
-  if (!s) return s;
-  return s.replace(/`/g, "");
-}
-
-function esc(s){ return String(s||"").replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+function stripTicks(s){ return s ? s.replace(/`/g, "") : s; }
+function esc(s){ return String(s||"").replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
 function toText(toks){
   return toks.map((t, k) => {
@@ -968,395 +1148,48 @@ function splitTopLevelCommas(toks) {
   return parts;
 }
 
-// Split multi-statement SQL script by top-level semicolons
 function splitStatements(sql) {
   const statements = [];
   let cur = "";
-  let inSingleQuote = false, inDoubleQuote = false, inBacktick = false;
-  let inLineComment = false, inBlockComment = false;
-
+  let inSingle = false, inDouble = false, inBack = false;
+  let inLine = false, inBlock = false;
   for (let i = 0; i < sql.length; i++) {
-    const ch = sql[i];
-    const next = sql[i + 1] || "";
-
-    if (inLineComment) {
-      cur += ch;
-      if (ch === "\n") inLineComment = false;
-      continue;
+    const ch = sql[i], next = sql[i+1] || "";
+    if (inLine) { cur += ch; if (ch === "\n") inLine = false; continue; }
+    if (inBlock) { cur += ch; if (ch === "*" && next === "/") { cur += "/"; i++; inBlock = false; } continue; }
+    if (!inSingle && !inDouble && !inBack) {
+      if (ch === "-" && next === "-") { cur += "--"; i++; inLine = true; continue; }
+      if (ch === "#") { cur += "#"; inLine = true; continue; }
+      if (ch === "/" && next === "*") { cur += "/*"; i++; inBlock = true; continue; }
     }
-    if (inBlockComment) {
-      cur += ch;
-      if (ch === "*" && next === "/") { cur += "/"; i++; inBlockComment = false; }
-      continue;
-    }
-    if (!inSingleQuote && !inDoubleQuote && !inBacktick) {
-      if (ch === "-" && next === "-") { cur += "--"; i++; inLineComment = true; continue; }
-      if (ch === "#") { cur += "#"; inLineComment = true; continue; }
-      if (ch === "/" && next === "*") { cur += "/*"; i++; inBlockComment = true; continue; }
-    }
-
-    if (ch === "'" && !inDoubleQuote && !inBacktick) inSingleQuote = !inSingleQuote;
-    else if (ch === '"' && !inSingleQuote && !inBacktick) inDoubleQuote = !inDoubleQuote;
-    else if (ch === '`' && !inSingleQuote && !inDoubleQuote) inBacktick = !inBacktick;
-
-    if (ch === ";" && !inSingleQuote && !inDoubleQuote && !inBacktick) {
+    if (ch === "'" && !inDouble && !inBack) inSingle = !inSingle;
+    else if (ch === '"' && !inSingle && !inBack) inDouble = !inDouble;
+    else if (ch === '`' && !inSingle && !inDouble) inBack = !inBack;
+    if (ch === ";" && !inSingle && !inDouble && !inBack) {
       if (cur.trim()) statements.push(cur.trim());
       cur = "";
-    } else {
-      cur += ch;
-    }
+    } else cur += ch;
   }
   if (cur.trim()) statements.push(cur.trim());
   return statements;
 }
 
-// ---------- Main Multi-Statement Script Analyzer ----------
-function analyze(sql) {
-  const rawStatements = splitStatements(sql);
-  const stages = [];
-  const globalNodes = new Map(); // key -> Node object
-  const globalLinks = [];
-
-  function ensureNode(key, name, type, dataset = "", cols = [], sqlSnippet = "", alias = "") {
-    const cleanKey = key.toLowerCase();
-    if (!globalNodes.has(cleanKey)) {
-      const nodeObj = {
-        key: cleanKey,
-        name: name || key,
-        type, // physical, temp, cte, udf, output
-        dataset,
-        cols: cols.slice(),
-        allCols: cols.slice(),
-        colMeta: {},
-        sqlSnippet,
-        aliases: new Set(),
-        alias: "",
-        inputs: new Set(),
-        outputs: new Set()
-      };
-      if (alias && alias.toLowerCase() !== (name || key).toLowerCase()) {
-        nodeObj.aliases.add(alias);
-        nodeObj.alias = alias;
-      }
-      globalNodes.set(cleanKey, nodeObj);
-    } else {
-      const existing = globalNodes.get(cleanKey);
-      cols.forEach(c => {
-        if (!existing.allCols.includes(c)) existing.allCols.push(c);
-        if (!existing.cols.includes(c)) existing.cols.push(c);
-      });
-      if (alias && alias.toLowerCase() !== existing.name.toLowerCase()) {
-        if (!existing.aliases) existing.aliases = new Set();
-        existing.aliases.add(alias);
-        existing.alias = Array.from(existing.aliases).join(", ");
-      }
-      if (sqlSnippet && !existing.sqlSnippet) existing.sqlSnippet = sqlSnippet;
-    }
-    return globalNodes.get(cleanKey);
-  }
-
-  function addLink(fromKey, toKey, kind, label = "", leftCol = "", rightCol = "") {
-    const fNode = globalNodes.get(fromKey.toLowerCase());
-    const tNode = globalNodes.get(toKey.toLowerCase());
-    if (fNode && tNode) {
-      fNode.outputs.add(tNode.key);
-      tNode.inputs.add(fNode.key);
-    }
-    globalLinks.push({
-      from: fromKey.toLowerCase(),
-      to: toKey.toLowerCase(),
-      kind: kind || "LINK",
-      label: label || kind || "LINK",
-      leftCol,
-      rightCol
-    });
-  }
-
-  let globalStepIdx = 1;
-
-  // Iterate through script statements
-  rawStatements.forEach((stmtSql) => {
-    const tokens = tokenize(stmtSql);
-    if (!tokens.length) return;
-
-    const firstWord = tokens[0].v.toLowerCase();
-    const secondWord = tokens[1] ? tokens[1].v.toLowerCase() : "";
-
-    // 1. CREATE TEMP FUNCTION
-    if (firstWord === "create" && (secondWord === "temp" || secondWord === "temporary" || secondWord === "function" || (tokens[2] && tokens[2].v.toLowerCase() === "function"))) {
-      let funcName = "udf";
-      let funcIdx = tokens.findIndex(t => t.v.toLowerCase() === "function");
-      if (funcIdx >= 0 && tokens[funcIdx + 1]) funcName = stripTicks(tokens[funcIdx + 1].v);
-
-      const udfNode = ensureNode(funcName, funcName + "()", "udf", "Temporary UDF", ["tier", "total_spent", "return_val"], stmtSql);
-
-      stages.push({
-        title: `Step ${globalStepIdx++}: Create Temporary UDF (${funcName})`,
-        type: "udf",
-        desc: `Define session scalar UDF <span class="chip udf">${esc(funcName)}</span> for calculated logic.`,
-        body: `<div class="chip udf">${esc(funcName)}(tier, total_spent)</span> ➔ <span class="chip col">NUMERIC</span>`
-      });
-      return;
-    }
-
-    // 2. CREATE TEMP TABLE ... AS SELECT ...
-    let isCreateTempTable = false;
-    let targetTableName = "";
-    if (firstWord === "create") {
-      let asIdx = tokens.findIndex(t => t.v.toLowerCase() === "as");
-      let tableIdx = tokens.findIndex(t => t.v.toLowerCase() === "table");
-      if (tableIdx >= 0 && tokens[tableIdx + 1]) {
-        targetTableName = stripTicks(tokens[tableIdx + 1].v);
-        isCreateTempTable = true;
-      }
-    }
-
-    // Handle Temp Table Target Node
-    let targetNodeKey = null;
-    if (isCreateTempTable && targetTableName) {
-      const tNode = ensureNode(targetTableName, targetTableName, "temp", "Session Temp Table", [], stmtSql);
-      targetNodeKey = tNode.key;
-    }
-
-    const selectToks = isCreateTempTable ? tokens.slice(tokens.findIndex(t => t.v.toLowerCase() === "as") + 1) : tokens;
-    const { ctes, mainToks } = parseStatementCTEs(selectToks);
-
-    // Process each CTE defined in statement
-    ctes.forEach(cte => {
-      const cteNode = ensureNode(cte.name, cte.name, "cte", "Inline CTE", [], toText(cte.toks));
-      const cteLegs = splitUnionLegs(cte.toks);
-      const cteStages = [];
-
-      cteLegs.forEach((leg, legIdx) => {
-        const sources = extractSourcesFromTokens(leg.toks);
-        sources.forEach(src => {
-          let srcType = "physical";
-          let dataset = "Database Table";
-          const cleanName = stripTicks(src.name).toLowerCase();
-
-          if (cleanName.includes("bigquery") || cleanName.includes("ga4") || cleanName.includes("events_")) {
-            dataset = "BigQuery Table";
-          } else if (cleanName.startsWith("unnest")) {
-            srcType = "physical";
-            dataset = "Array Unnest";
-          } else if (globalNodes.has(cleanName)) {
-            srcType = globalNodes.get(cleanName).type;
-            dataset = globalNodes.get(cleanName).dataset;
-          } else if (cleanName.startsWith("tmp_")) {
-            srcType = "temp";
-            dataset = "Temporary Table";
-          }
-
-          const srcNode = ensureNode(src.name, src.name, srcType, dataset, [], "", src.alias);
-
-          if (leg.nextOp) {
-            addLink(srcNode.key, cteNode.key, "UNION", leg.nextOp);
-          } else if (src.onToks) {
-            const pairs = parseOnPairs(src.onToks);
-            if (pairs.length) {
-              pairs.forEach(p => {
-                const lCol = colOf(p.left);
-                const rCol = colOf(p.right);
-                addLink(srcNode.key, cteNode.key, src.joinKind || "JOIN", `${src.joinKind || 'JOIN'} ON ${p.left}=${p.right}`, lCol, rCol);
-              });
-            } else {
-              addLink(srcNode.key, cteNode.key, src.joinKind || "JOIN", `${src.joinKind || 'JOIN'}`);
-            }
-          } else {
-            addLink(srcNode.key, cteNode.key, "DATA_FLOW", "FROM");
-          }
-        });
-
-        const projCols = extractSelectColumns(leg.toks);
-        projCols.forEach(c => {
-          if (!cteNode.allCols.includes(c)) cteNode.allCols.push(c);
-          if (!cteNode.cols.includes(c)) cteNode.cols.push(c);
-        });
-
-        const legStages = analyzeLeg(leg.toks, cteLegs.length > 1 ? `[Leg ${legIdx + 1}] ` : "");
-        cteStages.push(...legStages);
-      });
-
-      stages.push({
-        title: `Step ${globalStepIdx++}: Define CTE (${cte.name})`,
-        type: "cte",
-        desc: `Define Inline CTE <span class="chip cte">${esc(cte.name)}</span>`,
-        body: `<div style="margin-bottom:4px;">${cteStages.map(s => `<div style="margin:6px 0;line-height:1.5;"><b>${esc(s.title)}:</b> ${s.desc}${s.body ? ' ' + s.body : ''}</div>`).join('')}</div>`
-      });
-    });
-
-    // Process Main Query of Statement
-    const unionLegs = splitUnionLegs(mainToks);
-    let stmtDesc = isCreateTempTable ? `Create session table <span class="chip table">${esc(targetTableName)}</span>` : "Execute synthesis query";
-    const stmtStages = [];
-
-    unionLegs.forEach((leg, legIdx) => {
-      const sources = extractSourcesFromTokens(leg.toks);
-      sources.forEach(src => {
-        let srcType = "physical";
-        let dataset = "Database Table";
-        const cleanName = stripTicks(src.name).toLowerCase();
-
-        if (cleanName.includes("bigquery") || cleanName.includes("ga4") || cleanName.includes("events_")) {
-          dataset = "BigQuery Table";
-        } else if (cleanName.startsWith("unnest")) {
-          srcType = "physical";
-          dataset = "Array Unnest";
-        } else if (globalNodes.has(cleanName)) {
-          srcType = globalNodes.get(cleanName).type;
-          dataset = globalNodes.get(cleanName).dataset;
-        } else if (cleanName.startsWith("tmp_")) {
-          srcType = "temp";
-          dataset = "Temporary Table";
-        }
-
-        const srcNode = ensureNode(src.name, src.name, srcType, dataset, [], "", src.alias);
-
-        const destKey = targetNodeKey || "final_output";
-        if (!globalNodes.has("final_output") && !targetNodeKey) {
-          ensureNode("final_output", "Final Result Set", "output", "QueryResult", [], stmtSql);
-        }
-
-        if (leg.nextOp) {
-          addLink(srcNode.key, destKey, "UNION", leg.nextOp);
-        } else if (src.onToks) {
-          const pairs = parseOnPairs(src.onToks);
-          if (pairs.length) {
-            pairs.forEach(p => {
-              const lCol = colOf(p.left);
-              const rCol = colOf(p.right);
-              addLink(srcNode.key, destKey, src.joinKind || "JOIN", `${src.joinKind || 'JOIN'} ON ${p.left}=${p.right}`, lCol, rCol);
-            });
-          } else {
-            addLink(srcNode.key, destKey, src.joinKind || "JOIN", `${src.joinKind || 'JOIN'}`);
-          }
-        } else {
-          addLink(srcNode.key, destKey, "DATA_FLOW", "FROM");
-        }
-      });
-
-      const projCols = extractSelectColumns(leg.toks);
-      projCols.forEach(c => {
-        const destKey = targetNodeKey || "final_output";
-        if (globalNodes.has(destKey)) {
-          const dN = globalNodes.get(destKey);
-          if (!dN.allCols.includes(c)) dN.allCols.push(c);
-          if (!dN.cols.includes(c)) dN.cols.push(c);
-        }
-      });
-
-      const legStages = analyzeLeg(leg.toks, unionLegs.length > 1 ? `[Leg ${legIdx + 1}] ` : "");
-      stmtStages.push(...legStages);
-    });
-
-    // Check UDF call references in current statement
-    globalNodes.forEach(node => {
-      if (node.type === "udf") {
-        const udfReg = new RegExp(node.name + "\\s*\\(", "i");
-        if (udfReg.test(stmtSql)) {
-          const destKey = targetNodeKey || "final_output";
-          addLink(node.key, destKey, "UDF", `INVOKE ${node.name}()`);
-        }
-      }
-    });
-
-    stages.push({
-      title: `Step ${globalStepIdx++}: ${isCreateTempTable ? `Populate ${targetTableName}` : 'Final Synthesis Query'}`,
-      type: isCreateTempTable ? "temp" : "select",
-      desc: stmtDesc,
-      body: `<div style="margin-bottom:4px;">${stmtStages.map(s => `<div style="margin:6px 0;line-height:1.5;"><b>${esc(s.title)}:</b> ${s.desc}${s.body ? ' ' + s.body : ''}</div>`).join('')}</div>`
-    });
-  });
-
-  // Ensure final output node exists if missing
-  if (!globalNodes.has("final_output")) {
-    ensureNode("final_output", "Final Result Set", "output", "Query Output", ["customer_id", "gross_spend", "calculated_discount", "is_vip_churn_risk"]);
-  }
-
-  // Collect referenced table columns based on table keys and aliases
-  const aliasToKeyMap = new Map();
-  globalNodes.forEach(node => {
-    aliasToKeyMap.set(node.key, node.key);
-    if (node.aliases) {
-      node.aliases.forEach(a => aliasToKeyMap.set(a.toLowerCase(), node.key));
-    }
-  });
-
-  rawStatements.forEach(stmtSql => {
-    const toks = tokenize(stmtSql);
-    for (let i = 0; i < toks.length - 2; i++) {
-      if ((toks[i].type === "word" || toks[i].v.startsWith("`")) && toks[i+1].v === "." && (toks[i+2].type === "word" || toks[i+2].v.startsWith("`"))) {
-        const prefix = stripTicks(toks[i].v).toLowerCase();
-        const col = stripTicks(toks[i+2].v);
-        if (aliasToKeyMap.has(prefix) && col && !isKeyword(col)) {
-          const targetKey = aliasToKeyMap.get(prefix);
-          const targetNode = globalNodes.get(targetKey);
-          if (targetNode) {
-            if (!targetNode.allCols.includes(col)) targetNode.allCols.push(col);
-            if (!targetNode.cols.includes(col)) targetNode.cols.push(col);
-          }
-        }
-      }
-    }
-  });
-
-  // Build Scopes for ER view switcher
-  const scopes = [];
-  // Scope 0: Full End-to-End Lineage Graph
-  scopes.push({
-    label: "🌐 End-to-End Lineage",
-    kind: "lineage",
-    er: {
-      tables: Array.from(globalNodes.values()),
-      links: globalLinks
-    }
-  });
-
-  // Scope per Temp Table / CTE / Main
-  globalNodes.forEach(node => {
-    if (node.type === "temp" || node.type === "cte" || node.type === "output") {
-      const scopeLinks = globalLinks.filter(l => l.to === node.key || l.from === node.key);
-      const tableKeys = new Set([node.key]);
-      scopeLinks.forEach(l => { tableKeys.add(l.from); tableKeys.add(l.to); });
-      const scopeTables = Array.from(tableKeys).map(k => globalNodes.get(k)).filter(Boolean);
-
-      scopes.push({
-        label: `${node.type === 'temp' ? '⚡' : node.type === 'cte' ? '🔄' : '🎯'} ${node.name}`,
-        kind: node.type,
-        er: { tables: scopeTables, links: scopeLinks }
-      });
-    }
-  });
-
-  return { stages, scopes };
-}
-
-// Helpers for parsing SELECT projections and Leg details
-function extractSelectColumns(toks) {
-  const cols = [];
-  const clauses = splitClauses(toks);
-  const sel = clauses.find(c => c.kw === "select");
-  if (sel) {
-    const exprs = splitTopLevelCommas(sel.toks);
-    exprs.forEach(e => {
-      const txt = toText(e);
-      const asIdx = e.findIndex(t => t.v.toLowerCase() === "as");
-      if (asIdx >= 0 && e[asIdx + 1]) {
-        cols.push(stripTicks(e[asIdx + 1].v));
-      } else {
-        const dot = txt.lastIndexOf(".");
-        if (dot >= 0) cols.push(stripTicks(txt.slice(dot + 1)));
-        else if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(txt)) cols.push(txt);
-      }
-    });
-  }
-  return cols;
+function isClauseHead(toks, i) {
+  const w = toks[i].v.toLowerCase();
+  const multi = { "order": "by", "group": "by", "union": "all", "cluster": "by", "partition": "by" };
+  if (multi[w] && i + 1 < toks.length && toks[i+1].v.toLowerCase() === multi[w]) return 2;
+  if (w !== "outer" && JOIN_MODS.includes(w) && i + 1 < toks.length) {
+    let j = i + 1;
+    if (toks[j].v.toLowerCase() === "outer") j++;
+    if (j < toks.length && toks[j].v.toLowerCase() === "join") return j - i + 1;
+  } else if (w === "outer" && i + 1 < toks.length && toks[i+1].v.toLowerCase() === "join") return 2;
+  if (["select","from","where","having","join","limit","union","qualify","window","tablesample","offset"].includes(w)) return 1;
+  return 0;
 }
 
 function splitClauses(tokens) {
   const clauses = [];
-  let cur = null;
-  let depth = 0;
+  let cur = null, depth = 0;
   for (let i = 0; i < tokens.length; i++) {
     const tk = tokens[i];
     if (tk.v === "(") depth++;
@@ -1375,28 +1208,13 @@ function splitClauses(tokens) {
   return clauses;
 }
 
-function isClauseHead(toks, i) {
-  const w = toks[i].v.toLowerCase();
-  const multi = { "order": "by", "group": "by", "union": "all", "cluster": "by", "partition": "by" };
-  if (multi[w] && i + 1 < toks.length && toks[i+1].v.toLowerCase() === multi[w]) return 2;
-  if (w !== "outer" && JOIN_MODS.includes(w) && i + 1 < toks.length) {
-    let j = i + 1;
-    if (toks[j].v.toLowerCase() === "outer") j++;
-    if (j < toks.length && toks[j].v.toLowerCase() === "join") return j - i + 1;
-  } else if (w === "outer" && i + 1 < toks.length && toks[i+1].v.toLowerCase() === "join") return 2;
-  if (["select","from","where","having","join","limit","union","qualify","window","tablesample","offset"].includes(w)) return 1;
-  return 0;
-}
-
 function splitUnionLegs(tokens) {
   const legs = [];
-  let cur = [];
-  let depth = 0;
+  let cur = [], depth = 0;
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
     if (t.v === "(") depth++;
     else if (t.v === ")") depth--;
-
     if (depth === 0 && t.type === "word" && ["union", "intersect", "except"].includes(t.v.toLowerCase())) {
       let op = t.v.toUpperCase();
       let next = tokens[i+1];
@@ -1407,117 +1225,6 @@ function splitUnionLegs(tokens) {
   }
   if (cur.length) legs.push({ toks: cur, nextOp: null });
   return legs;
-}
-
-function extractSourcesFromTokens(tokens) {
-  const clauses = splitClauses(tokens);
-  const sources = [];
-  const fromC = clauses.find(c => c.kw === "from");
-  if (fromC) {
-    const parts = splitTopLevelCommas(fromC.toks);
-    parts.forEach((part, idx) => {
-      const ft = extractFirstTable(part);
-      if (idx > 0) { ft.joinKind = "CROSS"; ft.onToks = null; }
-      sources.push(ft);
-    });
-  }
-  const joinCs = clauses.filter(c => c.kw.endsWith("join"));
-  joinCs.forEach(jc => {
-    const kind = detectJoinKind(jc);
-    const tgt = extractFirstTable(jc.toks);
-    const onIdx = jc.toks.findIndex(t => t.v.toLowerCase() === "on");
-    let onToks = onIdx >= 0 ? jc.toks.slice(onIdx + 1) : null;
-    sources.push({ ...tgt, joinKind: kind, onToks });
-  });
-  return sources;
-}
-
-function analyzeLeg(tokens, legPrefix = "") {
-  const clauses = splitClauses(tokens);
-  const stages = [];
-  const get = (k) => clauses.find(c => c.kw === k || c.kw === k + " by");
-
-  const fromC = get("from");
-  const joinCs = clauses.filter(c => c.kw.endsWith("join"));
-  const dataSourceOrder = [];
-  if (fromC) {
-    const fromParts = splitTopLevelCommas(fromC.toks);
-    fromParts.forEach((part, idx) => {
-      const ft = extractFirstTable(part);
-      if (idx > 0) { ft.joinKind = "CROSS"; ft.onToks = null; }
-      dataSourceOrder.push(ft);
-    });
-  }
-  joinCs.forEach(jc => {
-    const kind = detectJoinKind(jc);
-    const tgt = extractFirstTable(jc.toks);
-    const onIdx = jc.toks.findIndex(t => t.v.toLowerCase() === "on");
-    let onToks = onIdx >= 0 ? jc.toks.slice(onIdx + 1) : null;
-    dataSourceOrder.push({ ...tgt, joinKind: kind, onToks });
-  });
-
-  if (dataSourceOrder.length) {
-    const base = dataSourceOrder[0];
-    let desc = `<span class="chip table">${esc(base.name)}</span>`;
-    if (base.alias && base.alias.toLowerCase() !== base.name.toLowerCase()) {
-      desc += ` <span class="chip kw">AS</span> <span class="chip col">${esc(base.alias)}</span>`;
-    }
-    const joins = dataSourceOrder.slice(1);
-    if (joins.length) {
-      const jStrs = joins.map(j => {
-        let s = `<span class="chip kw">${esc(j.joinKind || "JOIN")}</span> <span class="chip table">${esc(j.name)}</span>`;
-        if (j.alias && j.alias.toLowerCase() !== j.name.toLowerCase()) {
-          s += ` <span class="chip kw">AS</span> <span class="chip col">${esc(j.alias)}</span>`;
-        }
-        if (j.onToks) s += ` ON <span class="chip cond">${esc(toText(j.onToks))}</span>`;
-        return s;
-      });
-      desc += " " + jStrs.join(" ");
-    }
-    stages.push({ title: legPrefix + "Data Sources (FROM / JOIN)", type: "from", desc, body: "" });
-  }
-
-  const whereC = get("where");
-  if (whereC) {
-    stages.push({ title: legPrefix + "Filter Rows (WHERE)", type: "where", desc: `<span class="chip cond">${esc(toText(whereC.toks))}</span>`, body: "" });
-  }
-
-  const groupC = get("group");
-  if (groupC) {
-    const byIdx = groupC.toks.findIndex(t => t.v.toLowerCase() === "by");
-    const cols = splitTopLevelCommas(byIdx >= 0 ? groupC.toks.slice(byIdx+1) : groupC.toks).map(p => toText(p)).filter(Boolean);
-    stages.push({ title: legPrefix + "Group Rows (GROUP BY)", type: "group", desc: cols.map(c => `<span class="chip col">${esc(c)}</span>`).join(", "), body: "" });
-  }
-
-  const havingC = get("having");
-  if (havingC) {
-    stages.push({ title: legPrefix + "Filter Aggregates (HAVING)", type: "having", desc: `<span class="chip cond">${esc(toText(havingC.toks))}</span>`, body: "" });
-  }
-
-  const qualifyC = get("qualify");
-  if (qualifyC) {
-    stages.push({ title: legPrefix + "Filter Window Results (QUALIFY)", type: "qualify", desc: `<span class="chip cond">${esc(toText(qualifyC.toks))}</span>`, body: "" });
-  }
-
-  const selectC = get("select");
-  if (selectC) {
-    const exprs = splitTopLevelCommas(selectC.toks).map(p => toText(p)).filter(Boolean);
-    stages.push({ title: legPrefix + "Project Columns (SELECT)", type: "select", desc: exprs.map(e => `<span class="chip col">${esc(e)}</span>`).join(", "), body: "" });
-  }
-
-  const orderC = get("order");
-  if (orderC) {
-    const byIdx = orderC.toks.findIndex(t => t.v.toLowerCase() === "by");
-    const txt = toText(byIdx >= 0 ? orderC.toks.slice(byIdx + 1) : orderC.toks);
-    stages.push({ title: legPrefix + "Sort Results (ORDER BY)", type: "order", desc: `<span class="chip col">${esc(txt)}</span>`, body: "" });
-  }
-
-  const limitC = get("limit");
-  if (limitC) {
-    stages.push({ title: legPrefix + "Limit Output (LIMIT)", type: "limit", desc: `<span class="chip kw">${esc(toText(limitC.toks))}</span>`, body: "" });
-  }
-
-  return stages;
 }
 
 function detectJoinKind(jc) {
@@ -1543,35 +1250,27 @@ function extractFirstTable(toks) {
   for (let j = 0; j < toks.length; j++) {
     const tk = toks[j];
     if (tk.type === "word" && tk.v.toLowerCase() === "unnest") {
-      let depth = 0;
-      let exprToks = [];
-      let k = j;
+      let depth = 0, exprToks = [], k = j;
       while (k < toks.length) {
         if (toks[k].v === "(") depth++;
-        else if (toks[k].v === ")") {
-          depth--;
-          if (depth === 0) { exprToks.push(toks[k]); k++; break; }
-        }
-        exprToks.push(toks[k]);
-        k++;
+        else if (toks[k].v === ")") { depth--; if (depth === 0) { exprToks.push(toks[k]); k++; break; } }
+        exprToks.push(toks[k]); k++;
       }
       name = toText(exprToks);
       if (toks[k] && toks[k].type === "word" && toks[k].v.toLowerCase() === "as") k++;
       if (toks[k] && isIdentToken(toks[k])) alias = stripTicks(toks[k].v);
       return { name, alias: alias || name, isUnnest: true };
     }
-
     if ((tk.type === "word" && !isKeyword(tk.v)) || tk.v.startsWith("`")) {
       name = stripTicks(tk.v);
       while (j + 2 < toks.length && toks[j+1].v === "." && ((toks[j+2].type === "word" && !isKeyword(toks[j+2].v)) || toks[j+2].v.startsWith("`"))) {
         name += "." + stripTicks(toks[j+2].v);
         j += 2;
       }
-      const next1 = toks[j+1];
-      const next2 = toks[j+2];
+      const next1 = toks[j+1], next2 = toks[j+2];
       if (next1 && next1.type === "word" && next1.v.toLowerCase() === "as" && isIdentToken(next2)) {
         alias = stripTicks(next2.v);
-      } else if (next1 && isIdentToken(next1) && !["on","where","join","left","right","inner","full","cross","outer","group","order","limit","union","having","qualify"].includes(next1.v.toLowerCase())) {
+      } else if (next1 && isIdentToken(next1) && !["on","using","where","join","left","right","inner","full","cross","outer","group","order","limit","union","having","qualify"].includes(next1.v.toLowerCase())) {
         alias = stripTicks(next1.v);
       }
       break;
@@ -1580,117 +1279,9 @@ function extractFirstTable(toks) {
   return { name, alias: alias || name };
 }
 
-function parseStatementCTEs(tokens) {
-  const ctes = [];
-  let mainToks = tokens;
-
-  if (tokens.length && tokens[0].type === "word" && tokens[0].v.toLowerCase() === "with") {
-    let idx = 1;
-    if (tokens[idx] && tokens[idx].type === "word" && tokens[idx].v.toLowerCase() === "recursive") {
-      idx++;
-    }
-
-    while (idx < tokens.length) {
-      if (tokens[idx].type === "word" && !isKeyword(tokens[idx].v)) {
-        const cteName = stripTicks(tokens[idx].v);
-        let asIdx = idx + 1;
-        if (tokens[asIdx] && tokens[asIdx].v === "(") {
-          let depth = 0;
-          while (asIdx < tokens.length) {
-            if (tokens[asIdx].v === "(") depth++;
-            else if (tokens[asIdx].v === ")") {
-              depth--;
-              if (depth === 0) { asIdx++; break; }
-            }
-            asIdx++;
-          }
-        }
-        if (tokens[asIdx] && tokens[asIdx].v.toLowerCase() === "as" && tokens[asIdx+1] && tokens[asIdx+1].v === "(") {
-          const bodyStart = asIdx + 2;
-          let depth = 1;
-          let k = bodyStart;
-          while (k < tokens.length && depth > 0) {
-            if (tokens[k].v === "(") depth++;
-            else if (tokens[k].v === ")") depth--;
-            k++;
-          }
-          const bodyToks = tokens.slice(bodyStart, k - 1);
-          ctes.push({ name: cteName, toks: bodyToks });
-          idx = k;
-          if (tokens[idx] && tokens[idx].v === ",") {
-            idx++;
-            continue;
-          } else {
-            mainToks = tokens.slice(idx);
-            break;
-          }
-        } else {
-          break;
-        }
-      } else {
-        break;
-      }
-    }
-  }
-
-  return { ctes, mainToks };
-}
-
-function collectCTENames(tokens) {
-  const names = [];
-  for (let i = 0; i < tokens.length; i++) {
-    if (tokens[i].type === "word" && tokens[i].v.toLowerCase() === "with") {
-      let j = i + 1;
-      let depth = 0;
-      while (j < tokens.length) {
-        if (tokens[j].v === "(") depth++;
-        else if (tokens[j].v === ")") depth--;
-        if (depth === 0 && tokens[j].type === "word" && !isKeyword(tokens[j].v)) {
-          if (tokens[j+1] && tokens[j+1].v.toLowerCase() === "as" && tokens[j+2] && tokens[j+2].v === "(") {
-            names.push(stripTicks(tokens[j].v).toLowerCase());
-          }
-        }
-        if (depth === 0 && tokens[j].v.toLowerCase() === "select") break;
-        j++;
-      }
-    }
-  }
-  return names;
-}
-
-function extractCTEBodies(tokens) {
-  const bodies = {};
-  for (let i = 0; i < tokens.length; i++) {
-    if (tokens[i].type === "word" && tokens[i].v.toLowerCase() === "with") {
-      let j = i + 1;
-      let scanDepth = 0;
-      while (j < tokens.length) {
-        if (tokens[j].v === "(") scanDepth++;
-        else if (tokens[j].v === ")") scanDepth--;
-        if (scanDepth === 0 && tokens[j].type === "word" && !isKeyword(tokens[j].v) &&
-            tokens[j+1] && tokens[j+1].v.toLowerCase() === "as" && tokens[j+2] && tokens[j+2].v === "(") {
-          const nm = stripTicks(tokens[j].v).toLowerCase();
-          let depth = 0, bodyStart = j + 2;
-          for (let k = bodyStart; k < tokens.length; k++) {
-            if (tokens[k].v === "(") depth++;
-            else if (tokens[k].v === ")") {
-              depth--;
-              if (depth === 0) { bodies[nm] = tokens.slice(bodyStart + 1, k); j = k; break; }
-            }
-          }
-        }
-        if (scanDepth === 0 && tokens[j].v.toLowerCase() === "select") break;
-        j++;
-      }
-    }
-  }
-  return bodies;
-}
-
 function parseOnPairs(toks) {
   const pairs = [];
-  let depth = 0, cur = [];
-  const segs = [];
+  let depth = 0, cur = [], segs = [];
   for (const t of toks) {
     if (t.v === "(") depth++; else if (t.v === ")") depth--;
     if (depth === 0 && t.type === "word" && t.v.toLowerCase() === "and") { segs.push(cur); cur = []; }
@@ -1707,123 +1298,653 @@ function parseOnPairs(toks) {
   return pairs;
 }
 
+function parseUsingCols(toks) {
+  const uIdx = toks.findIndex(t => t.type === "word" && t.v.toLowerCase() === "using");
+  if (uIdx < 0 || !toks[uIdx + 1] || toks[uIdx + 1].v !== "(") return [];
+  const cols = [];
+  for (let i = uIdx + 2; i < toks.length && toks[i].v !== ")"; i++) {
+    if (toks[i].v !== ",") cols.push(stripTicks(toks[i].v));
+  }
+  return cols;
+}
+
 function colOf(ref) {
   if (!ref) return "";
   const dot = ref.lastIndexOf(".");
-  return dot < 0 ? ref : ref.slice(dot + 1);
+  return stripTicks(dot < 0 ? ref : ref.slice(dot + 1));
+}
+function prefixOf(ref) {
+  if (!ref) return "";
+  const dot = ref.lastIndexOf(".");
+  return dot < 0 ? "" : stripTicks(ref.slice(0, dot)).toLowerCase();
 }
 
-function renderConditions(toks) {
-  return `<span class="chip cond">${esc(toText(toks))}</span>`;
+function extractSourcesFromTokens(tokens) {
+  const clauses = splitClauses(tokens);
+  const sources = [];
+  const fromC = clauses.find(c => c.kw === "from");
+  if (fromC) {
+    const parts = splitTopLevelCommas(fromC.toks);
+    parts.forEach((part, idx) => {
+      const ft = extractFirstTable(part);
+      if (idx > 0) { ft.joinKind = "CROSS"; ft.onToks = null; }
+      sources.push(ft);
+    });
+  }
+  const joinCs = clauses.filter(c => c.kw.endsWith("join"));
+  joinCs.forEach(jc => {
+    const kind = detectJoinKind(jc);
+    const tgt = extractFirstTable(jc.toks);
+    const onIdx = jc.toks.findIndex(t => t.v.toLowerCase() === "on");
+    let onToks = onIdx >= 0 ? jc.toks.slice(onIdx + 1) : null;
+    const usingCols = parseUsingCols(jc.toks);
+    sources.push({ ...tgt, joinKind: kind, onToks, usingCols });
+  });
+  return sources;
 }
 
-// ---------- ER & Lineage Diagram Rendering ----------
-const GRID_SIZE = 24;
-const TABLE_WIDTH = 250;
-const ROW_HEIGHT = 28;
-const COL_SPACING = 390;
-const SEP_GAP = 60;
-
-const JOIN_COLORS = {
-  INNER: "#6366f1",
-  LEFT: "#10b981",
-  RIGHT: "#f59e0b",
-  FULL: "#ec4899",
-  UNION: "#f59e0b",
-  UDF: "#ec4899",
-  DATA_FLOW: "#38bdf8",
-  LINK: "#8b5cf6"
-};
-
-function wrapTableName(name, maxChars = 19) {
-  if (!name) return [""];
-  const str = String(name).trim();
-  if (str.length <= maxChars) return [str];
-
-  const tokens = str.split(/(?<=[_.\s/\\-])|(?<=[a-z])(?=[A-Z])/);
-  const lines = [];
-  let currentLine = "";
-
-  for (const token of tokens) {
-    if ((currentLine + token).length <= maxChars) {
-      currentLine += token;
-    } else {
-      if (currentLine) {
-        lines.push(currentLine);
-        currentLine = "";
-      }
-      if (token.length > maxChars) {
-        for (let i = 0; i < token.length; i += maxChars) {
-          const chunk = token.slice(i, i + maxChars);
-          if (i + maxChars >= token.length) currentLine = chunk;
-          else lines.push(chunk);
+function parseStatementCTEs(tokens) {
+  const ctes = [];
+  let mainToks = tokens;
+  if (tokens.length && tokens[0].type === "word" && tokens[0].v.toLowerCase() === "with") {
+    let idx = 1;
+    if (tokens[idx] && tokens[idx].type === "word" && tokens[idx].v.toLowerCase() === "recursive") idx++;
+    while (idx < tokens.length) {
+      if (tokens[idx].type === "word" && !isKeyword(tokens[idx].v)) {
+        const cteName = stripTicks(tokens[idx].v);
+        let asIdx = idx + 1;
+        if (tokens[asIdx] && tokens[asIdx].v === "(") {
+          let depth = 0;
+          while (asIdx < tokens.length) {
+            if (tokens[asIdx].v === "(") depth++;
+            else if (tokens[asIdx].v === ")") { depth--; if (depth === 0) { asIdx++; break; } }
+            asIdx++;
+          }
         }
-      } else {
-        currentLine = token;
-      }
+        if (tokens[asIdx] && tokens[asIdx].v.toLowerCase() === "as" && tokens[asIdx+1] && tokens[asIdx+1].v === "(") {
+          const bodyStart = asIdx + 2;
+          let depth = 1, k = bodyStart;
+          while (k < tokens.length && depth > 0) {
+            if (tokens[k].v === "(") depth++;
+            else if (tokens[k].v === ")") depth--;
+            k++;
+          }
+          ctes.push({ name: cteName, toks: tokens.slice(bodyStart, k - 1) });
+          idx = k;
+          if (tokens[idx] && tokens[idx].v === ",") { idx++; continue; }
+          else { mainToks = tokens.slice(idx); break; }
+        } else break;
+      } else break;
     }
   }
-  if (currentLine) lines.push(currentLine);
-  return lines.length ? lines : [str];
+  return { ctes, mainToks };
 }
 
-function tableHeaderHeight(t) {
-  const lines = wrapTableName(t.name, 19);
-  const hasAlias = Boolean(t.alias && t.alias.toLowerCase() !== t.name.toLowerCase());
-  const aliasExtra = hasAlias ? 20 : 0;
-  return Math.max(44, 24 + lines.length * 16 + aliasExtra);
-}
-
-function tableHeight(t) {
-  const cols = t.dispCols || t.cols || [];
-  const headH = tableHeaderHeight(t);
-  return headH + Math.max(1, cols.length) * ROW_HEIGHT;
-}
-
-function wrapLabelText(text, maxChars = 18) {
-  if (!text) return ["LINK"];
-  const str = String(text).trim();
-  if (str.length <= maxChars) return [str];
-
-  const words = str.split(/\s+/);
-  const lines = [];
-  let currentLine = "";
-
-  for (const word of words) {
-    if ((currentLine ? currentLine + " " + word : word).length <= maxChars) {
-      currentLine = currentLine ? currentLine + " " + word : word;
+function extractSelectDetails(toks) {
+  const cols = [];
+  const clauses = splitClauses(toks);
+  const sel = clauses.find(c => c.kw === "select");
+  if (!sel) return cols;
+  const exprs = splitTopLevelCommas(sel.toks);
+  exprs.forEach(e => {
+    const cleanE = e.filter((t, idx) => !(idx === 0 && t.type === "word" && t.v.toLowerCase() === "distinct"));
+    if (!cleanE.length) return;
+    const txt = toText(cleanE);
+    // Find top-level AS
+    let depth = 0, asIdx = -1;
+    for (let i = 0; i < cleanE.length; i++) {
+      if (cleanE[i].v === "(") depth++;
+      else if (cleanE[i].v === ")") depth--;
+      else if (depth === 0 && cleanE[i].type === "word" && cleanE[i].v.toLowerCase() === "as") asIdx = i;
+    }
+    let outName = "";
+    let exprToks = cleanE;
+    if (asIdx >= 0 && cleanE[asIdx + 1]) {
+      outName = stripTicks(cleanE[asIdx + 1].v);
+      exprToks = cleanE.slice(0, asIdx);
     } else {
-      if (currentLine) {
-        lines.push(currentLine);
-        currentLine = "";
+      const dot = txt.lastIndexOf(".");
+      if (dot >= 0 && !txt.includes("(")) outName = stripTicks(txt.slice(dot + 1));
+      else if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(txt)) outName = txt;
+      else outName = txt.slice(0, 24);
+    }
+
+    // Determine role & referenced source columns
+    let role = "OUT";
+    const lowerWords = exprToks.filter(t => t.type === "word").map(t => t.v.toLowerCase());
+    if (lowerWords.some(w => WINDOW_FUNCS.has(w)) || lowerWords.includes("over")) role = "WIN";
+    else if (lowerWords.some(w => AGGREGATES.has(w))) role = "AGG";
+    else if (lowerWords.includes("case")) role = "CASE";
+    else if (exprToks.some(t => t.v === "(")) role = "CALC";
+
+    const refs = [];
+    for (let i = 0; i < exprToks.length; i++) {
+      if (i + 2 < exprToks.length && exprToks[i+1].v === ".") {
+        refs.push({ prefix: stripTicks(exprToks[i].v).toLowerCase(), col: stripTicks(exprToks[i+2].v) });
+        i += 2;
+      } else if (exprToks[i].type === "word" && !isKeyword(exprToks[i].v) && !AGGREGATES.has(exprToks[i].v.toLowerCase()) && !WINDOW_FUNCS.has(exprToks[i].v.toLowerCase())) {
+        if (!exprToks[i+1] || exprToks[i+1].v !== "(") {
+          refs.push({ prefix: "", col: stripTicks(exprToks[i].v) });
+        }
       }
-      if (word.length > maxChars) {
-        const subTokens = word.split(/(?<=[=._()/\-])|(?<=[a-z])(?=[A-Z])/);
-        let subLine = "";
-        for (const sub of subTokens) {
-          if ((subLine + sub).length <= maxChars) {
-            subLine += sub;
-          } else {
-            if (subLine) lines.push(subLine);
-            if (sub.length > maxChars) {
-              for (let i = 0; i < sub.length; i += maxChars) {
-                const chunk = sub.slice(i, i + maxChars);
-                if (i + maxChars >= sub.length) subLine = chunk;
-                else lines.push(chunk);
+    }
+
+    if (outName) cols.push({ name: outName, role, expr: toText(exprToks), refs });
+  });
+  return cols;
+}
+
+// ---------- Main Multi-Statement Analyzer ----------
+function analyze(sql) {
+  const rawStatements = splitStatements(sql);
+  const stages = [];
+  const globalNodes = new Map();
+  const globalLinks = [];
+  const siblingJoins = []; // Peer join bridges between joined tables
+
+  function ensureNode(key, name, type, dataset = "", sqlSnippet = "", alias = "") {
+    const cleanKey = key.toLowerCase();
+    if (!globalNodes.has(cleanKey)) {
+      const nodeObj = {
+        key: cleanKey,
+        name: name || key,
+        type, // physical, temp, cte, udf, output
+        dataset,
+        colMap: new Map(), // colName -> { name, isKey, keyTags: Set, role, isFilterOnly, expr, sources: [] }
+        sqlSnippet,
+        aliases: new Set(),
+        alias: "",
+        inputs: new Set(),
+        outputs: new Set(),
+        meta: {
+          hasUnion: false,
+          unionLegs: [],
+          hasGroupBy: false,
+          groupByCols: [],
+          hasAggregates: false,
+          hasWindow: false,
+          hasQualify: false,
+          hasHaving: false,
+          sources: [],
+          statementSql: sqlSnippet || ""
+        }
+      };
+      if (alias && alias.toLowerCase() !== (name || key).toLowerCase()) {
+        nodeObj.aliases.add(alias);
+        nodeObj.alias = alias;
+      }
+      globalNodes.set(cleanKey, nodeObj);
+    } else {
+      const existing = globalNodes.get(cleanKey);
+      if (alias && alias.toLowerCase() !== existing.name.toLowerCase()) {
+        existing.aliases.add(alias);
+        existing.alias = Array.from(existing.aliases).join(", ");
+      }
+      if (sqlSnippet && !existing.sqlSnippet) existing.sqlSnippet = sqlSnippet;
+    }
+    return globalNodes.get(cleanKey);
+  }
+
+  function upsertCol(node, colName, opts = {}) {
+    if (!node || !colName || colName === "*") return;
+    const existing = node.colMap.get(colName) || {
+      name: colName,
+      isKey: false,
+      keyTags: new Set(),
+      role: opts.role || "",
+      isOutput: false,
+      isFilterOnly: false,
+      expr: opts.expr || "",
+      sources: []
+    };
+    if (opts.isKey) existing.isKey = true;
+    if (opts.keyTag) existing.keyTags.add(opts.keyTag);
+    if (opts.isOutput) {
+      existing.isOutput = true;
+      existing.isFilterOnly = false;
+    }
+    if (opts.isFilterOnly && !existing.isOutput && !existing.isKey) {
+      existing.isFilterOnly = true;
+    }
+    if (opts.role && (!existing.role || existing.role === "OUT")) existing.role = opts.role;
+    if (opts.expr && !existing.expr) existing.expr = opts.expr;
+    if (opts.sources && opts.sources.length) {
+      opts.sources.forEach(s => {
+        if (!existing.sources.some(x => x.tableKey === s.tableKey && x.col === s.col)) {
+          existing.sources.push(s);
+        }
+      });
+    }
+    node.colMap.set(colName, existing);
+  }
+
+  function addLink(fromKey, toKey, kind, label = "", leftCol = "", rightCol = "", extra = {}) {
+    const fNode = globalNodes.get(fromKey.toLowerCase());
+    const tNode = globalNodes.get(toKey.toLowerCase());
+    if (fNode && tNode) {
+      fNode.outputs.add(tNode.key);
+      tNode.inputs.add(fNode.key);
+    }
+    globalLinks.push({
+      from: fromKey.toLowerCase(),
+      to: toKey.toLowerCase(),
+      kind: kind || "DATA_FLOW",
+      label: label || kind || "FLOW",
+      leftCol,
+      rightCol,
+      ...extra
+    });
+  }
+
+  function resolveSourceNode(src) {
+    let srcType = "physical";
+    let dataset = "Source Table";
+    const cleanName = stripTicks(src.name).toLowerCase();
+    if (cleanName.startsWith("unnest")) {
+      srcType = "physical"; dataset = "Array Unnest";
+    } else if (globalNodes.has(cleanName)) {
+      srcType = globalNodes.get(cleanName).type;
+      dataset = globalNodes.get(cleanName).dataset;
+    } else if (cleanName.startsWith("tmp_")) {
+      srcType = "temp"; dataset = "Temp Table";
+    }
+    return ensureNode(src.name, src.name, srcType, dataset, "", src.alias);
+  }
+
+  function analyzeTargetUnit(destNode, toks, unitTitle, unitKind, unitSql) {
+    const legs = splitUnionLegs(toks);
+    const localAliasMap = new Map();
+    const legSummaries = [];
+    const clauseRows = [];
+
+    if (legs.length > 1) {
+      destNode.meta.hasUnion = true;
+    }
+
+    legs.forEach((leg, legIdx) => {
+      const clauses = splitClauses(leg.toks);
+      const sources = extractSourcesFromTokens(leg.toks);
+      const legAliasMap = new Map();
+      const legSourceNodes = [];
+
+      sources.forEach(src => {
+        const sNode = resolveSourceNode(src);
+        legSourceNodes.push({ ...src, nodeKey: sNode.key });
+        legAliasMap.set(sNode.key, sNode.key);
+        localAliasMap.set(sNode.key, sNode.key);
+        if (src.alias) {
+          legAliasMap.set(src.alias.toLowerCase(), sNode.key);
+          localAliasMap.set(src.alias.toLowerCase(), sNode.key);
+        }
+        // Also short table name without schema
+        const shortName = sNode.name.split(".").pop().toLowerCase();
+        if (!legAliasMap.has(shortName)) legAliasMap.set(shortName, sNode.key);
+      });
+
+      // Populate meta.sources
+      legSourceNodes.forEach(s => {
+        if (!destNode.meta.sources.some(x => x.nodeKey === s.nodeKey)) {
+          destNode.meta.sources.push(s);
+        }
+      });
+
+      // Links & Join key extraction
+      const baseSrc = legSourceNodes[0];
+      legSourceNodes.forEach((src, sIdx) => {
+        if (leg.nextOp || legs.length > 1) {
+          addLink(src.nodeKey, destNode.key, "UNION", legs.length > 1 ? `UNION` : leg.nextOp, "", "", { legIdx });
+        } else if (src.onToks) {
+          const pairs = parseOnPairs(src.onToks);
+          if (pairs.length) {
+            pairs.forEach(p => {
+              const lPrefix = prefixOf(p.left);
+              const rPrefix = prefixOf(p.right);
+              const lCol = colOf(p.left);
+              const rCol = colOf(p.right);
+              const leftNodeKey = legAliasMap.get(lPrefix) || (baseSrc ? baseSrc.nodeKey : src.nodeKey);
+              const rightNodeKey = legAliasMap.get(rPrefix) || src.nodeKey;
+
+              if (leftNodeKey && globalNodes.has(leftNodeKey)) {
+                upsertCol(globalNodes.get(leftNodeKey), lCol, { isKey: true, keyTag: "JOIN" });
               }
+              if (rightNodeKey && globalNodes.has(rightNodeKey)) {
+                upsertCol(globalNodes.get(rightNodeKey), rCol, { isKey: true, keyTag: "JOIN" });
+              }
+
+              if (leftNodeKey && rightNodeKey && leftNodeKey !== rightNodeKey) {
+                siblingJoins.push({
+                  leftKey: leftNodeKey,
+                  rightKey: rightNodeKey,
+                  leftCol: lCol,
+                  rightCol: rCol,
+                  kind: src.joinKind || "JOIN",
+                  targetKey: destNode.key
+                });
+              }
+
+              addLink(src.nodeKey, destNode.key, src.joinKind || "JOIN", `${src.joinKind || "JOIN"}`, rCol, rCol || lCol, {
+                onPairs: pairs
+              });
+            });
+          } else {
+            addLink(src.nodeKey, destNode.key, src.joinKind || "JOIN", src.joinKind || "JOIN");
+          }
+        } else if (src.usingCols && src.usingCols.length) {
+          src.usingCols.forEach(uCol => {
+            if (baseSrc) upsertCol(globalNodes.get(baseSrc.nodeKey), uCol, { isKey: true, keyTag: "JOIN" });
+            upsertCol(globalNodes.get(src.nodeKey), uCol, { isKey: true, keyTag: "JOIN" });
+            if (baseSrc && baseSrc.nodeKey !== src.nodeKey) {
+              siblingJoins.push({
+                leftKey: baseSrc.nodeKey, rightKey: src.nodeKey,
+                leftCol: uCol, rightCol: uCol, kind: src.joinKind || "JOIN", targetKey: destNode.key
+              });
+            }
+          });
+          addLink(src.nodeKey, destNode.key, src.joinKind || "JOIN", `${src.joinKind || "JOIN"} USING`, src.usingCols[0], src.usingCols[0]);
+        } else {
+          addLink(src.nodeKey, destNode.key, "DATA_FLOW", sIdx === 0 ? "FROM" : "CROSS");
+        }
+      });
+
+      // SELECT projections + column-to-column lineage
+      const selCols = extractSelectDetails(leg.toks);
+      selCols.forEach(sc => {
+        if (sc.role === "AGG") destNode.meta.hasAggregates = true;
+        if (sc.role === "WIN") destNode.meta.hasWindow = true;
+        const resolvedSources = [];
+        sc.refs.forEach(r => {
+          const targetSrcKey = r.prefix
+            ? (legAliasMap.get(r.prefix) || null)
+            : (legSourceNodes.length === 1 ? legSourceNodes[0].nodeKey : null);
+          if (targetSrcKey && globalNodes.has(targetSrcKey)) {
+            const srcNode = globalNodes.get(targetSrcKey);
+            upsertCol(srcNode, r.col, { isOutput: false });
+            resolvedSources.push({ tableKey: targetSrcKey, col: r.col });
+          }
+        });
+        // Check if any direct source column is already marked as a JOIN key
+        const inheritsJoin = resolvedSources.some(s => {
+          const sn = globalNodes.get(s.tableKey);
+          const scMeta = sn ? sn.colMap.get(s.col) : null;
+          return scMeta && scMeta.isKey && scMeta.keyTags.has("JOIN");
+        }) && sc.role === "OUT";
+
+        upsertCol(destNode, sc.name, {
+          role: sc.role,
+          isOutput: true,
+          isKey: inheritsJoin,
+          keyTag: inheritsJoin ? "KEY" : undefined,
+          expr: sc.expr,
+          sources: resolvedSources
+        });
+      });
+
+      // GROUP BY
+      const groupC = clauses.find(c => c.kw === "group by");
+      if (groupC) {
+        destNode.meta.hasGroupBy = true;
+        const cols = splitTopLevelCommas(groupC.toks).map(p => toText(p)).filter(Boolean);
+        cols.forEach(gc => {
+          const cName = colOf(gc);
+          const pfx = prefixOf(gc);
+          if (!destNode.meta.groupByCols.includes(gc)) destNode.meta.groupByCols.push(gc);
+          const refKey = legAliasMap.get(pfx) || (legSourceNodes.length === 1 ? legSourceNodes[0].nodeKey : null);
+          const srcColMeta = refKey && globalNodes.has(refKey) ? globalNodes.get(refKey).colMap.get(cName) : null;
+          const isUpstreamMetric = srcColMeta && ["AGG", "WIN", "CALC", "CASE"].includes(srcColMeta.role);
+          if (!isUpstreamMetric) {
+            upsertCol(destNode, cName, { isKey: true, keyTag: "GRP" });
+            if (refKey && globalNodes.has(refKey)) {
+              upsertCol(globalNodes.get(refKey), cName, { isKey: true, keyTag: "GRP" });
+            }
+          }
+        });
+      }
+
+      // WHERE / QUALIFY / HAVING filter-only columns
+      ["where", "qualify", "having"].forEach(ckw => {
+        const fc = clauses.find(c => c.kw === ckw);
+        if (!fc) return;
+        if (ckw === "qualify") destNode.meta.hasQualify = true;
+        if (ckw === "having") destNode.meta.hasHaving = true;
+
+        const ft = fc.toks;
+        for (let i = 0; i < ft.length; i++) {
+          if (i + 2 < ft.length && ft[i+1].v === ".") {
+            const pfx = stripTicks(ft[i].v).toLowerCase();
+            const cName = stripTicks(ft[i+2].v);
+            const srcKey = legAliasMap.get(pfx);
+            if (srcKey && globalNodes.has(srcKey)) {
+              upsertCol(globalNodes.get(srcKey), cName, { isFilterOnly: true });
+            }
+            i += 2;
+          } else if (ft[i].type === "word" && !isKeyword(ft[i].v) && (!ft[i+1] || ft[i+1].v !== "(")) {
+            const cName = stripTicks(ft[i].v);
+            if (legSourceNodes.length === 1) {
+              upsertCol(globalNodes.get(legSourceNodes[0].nodeKey), cName, { isFilterOnly: true });
             } else {
-              subLine = sub;
+              upsertCol(destNode, cName, { isFilterOnly: true });
             }
           }
         }
-        if (subLine) currentLine = subLine;
-      } else {
-        currentLine = word;
+      });
+
+      // Breakdown rows for Execution Steps tab
+      const legTag = legs.length > 1 ? `Leg ${legIdx + 1} · ` : "";
+      const fromC = clauses.find(c => c.kw === "from");
+      const joinCs = clauses.filter(c => c.kw.endsWith("join"));
+      if (fromC || joinCs.length) {
+        const srcText = legSourceNodes.map((s, idx) =>
+          (idx === 0 ? "FROM " : `${s.joinKind || "JOIN"} `) + s.name +
+          (s.alias && s.alias !== s.name ? ` AS ${s.alias}` : "") +
+          (s.onToks ? ` ON ${toText(s.onToks)}` : "")
+        ).join("\n");
+        clauseRows.push({ label: `${legTag}Sources`, value: srcText });
+      }
+      ["where", "group by", "having", "qualify"].forEach(kw => {
+        const cl = clauses.find(c => c.kw === kw);
+        if (cl) clauseRows.push({ label: `${legTag}${kw.toUpperCase()}`, value: toText(cl.toks) });
+      });
+      if (selCols.length) {
+        clauseRows.push({
+          label: `${legTag}SELECT (${selCols.length})`,
+          value: selCols.map(c => c.expr && c.expr !== c.name ? `${c.expr} AS ${c.name}` : c.name).join(", ")
+        });
+      }
+      ["order by", "limit"].forEach(kw => {
+        const cl = clauses.find(c => c.kw === kw);
+        if (cl) clauseRows.push({ label: `${legTag}${kw.toUpperCase()}`, value: toText(cl.toks) });
+      });
+
+      legSummaries.push({
+        sources: legSourceNodes.map(s => s.nodeKey),
+        selectCols: selCols.map(c => c.name),
+        hasWhere: Boolean(clauses.find(c => c.kw === "where"))
+      });
+    });
+
+    destNode.meta.unionLegs = legSummaries;
+    destNode.meta.statementSql = unitSql;
+
+    stages.push({
+      title: unitTitle,
+      kind: unitKind,
+      targetKey: destNode.key,
+      summary: legs.length > 1
+        ? `Combines ${legs.length} query branches via UNION into ${destNode.name}.`
+        : `Reads from ${destNode.meta.sources.map(s => s.name).join(", ") || "inputs"} to produce ${destNode.name}.`,
+      rows: clauseRows
+    });
+  }
+
+  let stepIdx = 1;
+  rawStatements.forEach(stmtSql => {
+    const tokens = tokenize(stmtSql);
+    if (!tokens.length) return;
+    const first = tokens[0].v.toLowerCase();
+    const second = tokens[1] ? tokens[1].v.toLowerCase() : "";
+
+    // 1. CREATE TEMP FUNCTION
+    if (first === "create" && tokens.slice(0, 5).some(t => t.v.toLowerCase() === "function")) {
+      const fnIdx = tokens.findIndex(t => t.v.toLowerCase() === "function");
+      const funcName = fnIdx >= 0 && tokens[fnIdx + 1] ? stripTicks(tokens[fnIdx + 1].v) : "temp_udf";
+      const udfNode = ensureNode(funcName, funcName + "()", "udf", "Temporary UDF", stmtSql);
+      // Extract params inside first (...)
+      const openP = tokens.findIndex((t, idx) => idx > fnIdx && t.v === "(");
+      if (openP >= 0) {
+        const closeP = tokens.findIndex((t, idx) => idx > openP && t.v === ")");
+        if (closeP > openP) {
+          splitTopLevelCommas(tokens.slice(openP + 1, closeP)).forEach(p => {
+            if (p[0]) upsertCol(udfNode, stripTicks(p[0].v), { isKey: true, keyTag: "ARG" });
+          });
+        }
+      }
+      upsertCol(udfNode, "return_value", { isOutput: true, role: "UDF" });
+      stages.push({
+        title: `Step ${stepIdx++}: Create Function ${funcName}()`,
+        kind: "UDF",
+        targetKey: udfNode.key,
+        summary: `Defines session UDF ${funcName} for downstream expression evaluation.`,
+        rows: [{ label: "Definition", value: stmtSql.replace(/\s+/g, " ").slice(0, 220) }]
+      });
+      return;
+    }
+
+    // 2. CREATE TEMP TABLE / VIEW ... AS ...
+    let isCreate = false;
+    let targetName = "";
+    let targetType = "temp";
+    let selectStartToks = tokens;
+
+    if (first === "create") {
+      const tblIdx = tokens.findIndex(t => t.v.toLowerCase() === "table" || t.v.toLowerCase() === "view");
+      const asIdx = tokens.findIndex(t => t.v.toLowerCase() === "as");
+      if (tblIdx >= 0 && asIdx > tblIdx) {
+        let nameIdx = tblIdx + 1;
+        // Handle IF NOT EXISTS
+        if (tokens[nameIdx] && tokens[nameIdx].v.toLowerCase() === "if") nameIdx += 3;
+        if (tokens[nameIdx]) targetName = stripTicks(tokens[nameIdx].v);
+        isCreate = true;
+        targetType = tokens[tblIdx].v.toLowerCase() === "view" ? "cte" : "temp";
+        selectStartToks = tokens.slice(asIdx + 1);
       }
     }
+
+    const { ctes, mainToks } = parseStatementCTEs(selectStartToks);
+
+    // Process CTEs
+    ctes.forEach(cte => {
+      const cteNode = ensureNode(cte.name, cte.name, "cte", "CTE", toText(cte.toks));
+      analyzeTargetUnit(cteNode, cte.toks, `Step ${stepIdx++}: CTE ${cte.name}`, "CTE", toText(cte.toks));
+    });
+
+    // Process main statement body
+    const destNode = isCreate && targetName
+      ? ensureNode(targetName, targetName, targetType, targetType === "temp" ? "Temp Table" : "View", stmtSql)
+      : ensureNode("final_output", "Final Result Set", "output", "Query Output", stmtSql);
+
+    analyzeTargetUnit(
+      destNode,
+      mainToks,
+      `Step ${stepIdx++}: ${isCreate ? `Populate ${destNode.name}` : "Final Result Set"}`,
+      isCreate ? targetType.toUpperCase() : "OUTPUT",
+      stmtSql
+    );
+
+    // Check UDF invocations in statement
+    globalNodes.forEach(n => {
+      if (n.type === "udf") {
+        const rawFnName = n.name.replace(/\(\)$/, "");
+        if (new RegExp(`\\b${rawFnName}\\s*\\(`, "i").test(stmtSql)) {
+          addLink(n.key, destNode.key, "UDF", `${rawFnName}()`);
+        }
+      }
+    });
+  });
+
+  // Build scopes
+  const scopes = [{
+    label: "End-to-End Lineage",
+    kind: "lineage",
+    er: { tables: Array.from(globalNodes.values()), links: globalLinks, siblingJoins }
+  }];
+
+  globalNodes.forEach(node => {
+    if (node.type === "temp" || node.type === "cte" || node.type === "output") {
+      const scopeLinks = globalLinks.filter(l => l.to === node.key || l.from === node.key);
+      const keys = new Set([node.key]);
+      scopeLinks.forEach(l => { keys.add(l.from); keys.add(l.to); });
+      const scopeBridges = siblingJoins.filter(b => b.targetKey === node.key || (keys.has(b.leftKey) && keys.has(b.rightKey)));
+      scopes.push({
+        label: node.name,
+        kind: node.type,
+        er: {
+          tables: Array.from(keys).map(k => globalNodes.get(k)).filter(Boolean),
+          links: scopeLinks,
+          siblingJoins: scopeBridges
+        }
+      });
+    }
+  });
+
+  return { stages, scopes, globalNodes, globalLinks, siblingJoins };
+}
+
+// ---------- Topological Layout with Crossing Minimization ----------
+const TABLE_WIDTH = 264;
+const ROW_HEIGHT = 24;
+const COL_SPACING = 380;
+const SEP_GAP = 42;
+
+function getCardSections(table, density = "standard", plannedCol = null) {
+  const cols = Array.from(table.colMap.values());
+  const keys = cols.filter(c => c.isKey);
+  const data = cols.filter(c => !c.isKey && !c.isFilterOnly);
+  const filters = cols.filter(c => !c.isKey && c.isFilterOnly);
+
+  let visibleData = [];
+  let visibleFilters = [];
+  if (density === "compact") {
+    visibleData = [];
+    visibleFilters = [];
+  } else if (density === "standard") {
+    visibleData = data;
+    visibleFilters = [];
+  } else {
+    visibleData = data;
+    visibleFilters = filters;
   }
-  if (currentLine) lines.push(currentLine);
-  return lines.length ? lines : [str];
+
+  const plannedRow = plannedCol ? [{
+    name: `+ ${plannedCol}`,
+    role: "NEW",
+    isPlanned: true
+  }] : [];
+
+  return { keys, data: visibleData, filters: visibleFilters, plannedRow };
+}
+
+function tableCardHeight(table, density, plannedCol) {
+  const sec = getCardSections(table, density, plannedCol);
+  const headH = 48 + (table.alias && table.alias.toLowerCase() !== table.name.toLowerCase() ? 16 : 0);
+  let bodyH = 10;
+
+  if (sec.keys.length) {
+    bodyH += 18 + sec.keys.length * ROW_HEIGHT;
+  }
+  if (sec.data.length) {
+    if (sec.keys.length) bodyH += 8;
+    bodyH += 18 + sec.data.length * ROW_HEIGHT;
+  }
+  if (sec.plannedRow.length) {
+    bodyH += 6 + ROW_HEIGHT;
+  }
+  if (sec.filters.length) {
+    bodyH += 8 + 18 + sec.filters.length * ROW_HEIGHT;
+  }
+  if (!sec.keys.length && !sec.data.length && !sec.filters.length && !sec.plannedRow.length) {
+    bodyH += 26;
+  }
+  return headH + bodyH;
 }
 
 function computeTopologicalRanks(tables, links) {
@@ -1837,786 +1958,1178 @@ function computeTopologicalRanks(tables, links) {
     }
   });
 
-  let changed = true;
-  let guard = 0;
+  let changed = true, guard = 0;
   while (changed && guard < 100) {
-    guard++;
-    changed = false;
+    guard++; changed = false;
     nodeMap.forEach(n => {
       n.inEdges.forEach(inKey => {
-        const inNode = nodeMap.get(inKey);
-        if (inNode && inNode.rank >= n.rank) {
-          n.rank = inNode.rank + 1;
+        const inN = nodeMap.get(inKey);
+        if (inN && inN.rank >= n.rank) {
+          n.rank = inN.rank + 1;
           changed = true;
         }
       });
     });
   }
-
-  // Force output node to far right
   nodeMap.forEach(n => {
-    if (n.table.type === "output") n.rank += 1;
+    if (n.table.type === "output") {
+      const maxR = Math.max(0, ...Array.from(nodeMap.values()).map(x => x.rank));
+      if (n.rank < maxR) n.rank = maxR;
+    }
   });
-
   return nodeMap;
 }
 
-function renderER(scopes, targetId, activeIdx) {
-  const el = document.getElementById(targetId || "erDiagram");
-  if (!scopes || !scopes.length) {
-    el.innerHTML = `<div class="er-empty">Relationships will appear here.</div>`;
+// ---------- App State ----------
+const state = {
+  analysis: null,
+  activeScope: 0,
+  density: "standard", // compact | standard | full
+  zoom: 1,
+  drawerOpen: true,
+  drawerTab: "planner", // inspector | planner
+  selectedNodeKey: null,
+  tracedCol: null, // { tableKey, colName }
+  sourceMode: "existing", // existing | external
+  planResult: null
+};
+
+// ---------- SVG Renderer ----------
+function renderER() {
+  const container = document.getElementById("erDiagram");
+  const analysis = state.analysis;
+  if (!analysis || !analysis.scopes.length) {
+    container.innerHTML = `<div class="empty-state">Enter a SQL query to visualize table lineage and join keys.</div>`;
+    document.getElementById("scopeStrip").innerHTML = "";
     return;
   }
-  if (activeIdx == null || activeIdx < 0 || activeIdx >= scopes.length) activeIdx = 0;
-  const scope = scopes[activeIdx];
-  const er = scope.er;
 
-  let tabsHtml = "";
-  if (scopes.length > 1) {
-    tabsHtml = `<div class="er-tabs">`;
-    scopes.forEach((sc, i) => {
-      const cls = i === activeIdx ? "er-tab active" : "er-tab " + (sc.kind || "");
-      tabsHtml += `<button class="${cls}" data-scope="${i}">${sc.label}</button>`;
+  if (state.activeScope >= analysis.scopes.length) state.activeScope = 0;
+  const scope = analysis.scopes[state.activeScope];
+
+  // Scope buttons
+  const strip = document.getElementById("scopeStrip");
+  strip.innerHTML = analysis.scopes.map((sc, idx) =>
+    `<button type="button" class="scope-btn ${idx === state.activeScope ? "active" : ""}" data-scope="${idx}">${esc(sc.label)}</button>`
+  ).join("");
+  strip.querySelectorAll(".scope-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.activeScope = parseInt(btn.getAttribute("data-scope"), 10);
+      renderER();
     });
-    tabsHtml += `</div>`;
-  }
-
-  if (!er || !er.tables.length) {
-    el.innerHTML = tabsHtml + `<div class="er-empty">No tables in this scope.</div>`;
-    wireERTabs(el, targetId, scopes);
-    return;
-  }
-
-  er.tables.forEach(t => {
-    const list = t.allCols && t.allCols.length ? t.allCols : t.cols;
-    t.dispCols = list && list.length ? list : ["(columns)"];
   });
 
-  // Calculate topological rank column layout
-  const rankMap = computeTopologicalRanks(er.tables, er.links);
-  const ranks = new Map(); // rankNum -> array of table indices
+  // Clone tables & links so planned external table preview can overlay cleanly
+  let tables = scope.er.tables.slice();
+  let links = scope.er.links.slice();
+  const bridges = (scope.er.siblingJoins || []).slice();
 
-  er.tables.forEach((t, i) => {
+  const plan = state.planResult;
+  const planPathSet = new Set(plan && plan.reachable ? plan.pathKeys : []);
+  const plannedTargetColMap = new Map();
+  if (plan && plan.reachable) {
+    plan.steps.forEach(st => {
+      plannedTargetColMap.set(st.nodeKey, plan.colName);
+    });
+    if (plan.virtualNode && state.activeScope === 0) {
+      const vn = {
+        key: plan.virtualNode.key,
+        name: plan.virtualNode.name,
+        type: "planned",
+        dataset: "Planned External Source",
+        alias: "",
+        colMap: new Map([
+          [plan.virtualNode.rightCol, { name: plan.virtualNode.rightCol, isKey: true, keyTags: new Set(["JOIN"]), role: "KEY", isOutput: false }],
+          [plan.colName, { name: plan.colName, isKey: false, keyTags: new Set(), role: "NEW", isOutput: true }]
+        ]),
+        inputs: new Set(),
+        outputs: new Set([plan.virtualNode.attachToNodeKey]),
+        meta: { sources: [] }
+      };
+      tables.unshift(vn);
+      links.push({
+        from: vn.key,
+        to: plan.virtualNode.attachToNodeKey,
+        kind: "PLANNED",
+        label: plan.virtualNode.joinKind,
+        leftCol: plan.virtualNode.rightCol,
+        rightCol: plan.virtualNode.leftCol,
+        isPlanned: true
+      });
+      planPathSet.add(vn.key);
+    }
+  }
+
+  if (!tables.length) {
+    container.innerHTML = `<div class="empty-state">No tables found in this scope.</div>`;
+    return;
+  }
+
+  const rankMap = computeTopologicalRanks(tables, links);
+  const rankGroups = new Map();
+  tables.forEach((t, i) => {
     const r = rankMap.get(t.key) ? rankMap.get(t.key).rank : 0;
-    if (!ranks.has(r)) ranks.set(r, []);
-    ranks.get(r).push(i);
+    if (!rankGroups.has(r)) rankGroups.set(r, []);
+    rankGroups.get(r).push(i);
   });
 
-  const pos = er.tables.map(() => ({ x: 0, y: 0 }));
-  const sortedRanks = Array.from(ranks.keys()).sort((a,b) => a - b);
+  const sortedRanks = Array.from(rankGroups.keys()).sort((a, b) => a - b);
+  const pos = tables.map(() => ({ x: 0, y: 0 }));
 
+  // Barycenter ordering to keep joined tables adjacent vertically
   sortedRanks.forEach((r, colIdx) => {
-    const nodeIndices = ranks.get(r);
-    let yAcc = 65;
-    nodeIndices.forEach(idx => {
-      pos[idx].x = 40 + colIdx * COL_SPACING;
+    const idxs = rankGroups.get(r);
+    if (colIdx > 0) {
+      idxs.sort((a, b) => {
+        const aIn = links.filter(l => l.to === tables[a].key).map(l => {
+          const fi = tables.findIndex(t => t.key === l.from);
+          return fi >= 0 ? pos[fi].y : 0;
+        });
+        const bIn = links.filter(l => l.to === tables[b].key).map(l => {
+          const fi = tables.findIndex(t => t.key === l.from);
+          return fi >= 0 ? pos[fi].y : 0;
+        });
+        const avgA = aIn.length ? aIn.reduce((s, v) => s + v, 0) / aIn.length : 0;
+        const avgB = bIn.length ? bIn.reduce((s, v) => s + v, 0) / bIn.length : 0;
+        return avgA - avgB;
+      });
+    }
+    let yAcc = 36;
+    idxs.forEach(idx => {
+      pos[idx].x = 36 + colIdx * COL_SPACING;
       pos[idx].y = yAcc;
-      yAcc += tableHeight(er.tables[idx]) + SEP_GAP;
+      const pCol = plannedTargetColMap.get(tables[idx].key) || null;
+      yAcc += tableCardHeight(tables[idx], state.density, pCol) + SEP_GAP;
     });
   });
 
-  // Pre-process connection port counts for smart vertical anchoring per table node
-  const outPortCounts = new Map();
-  const inPortCounts = new Map();
+  // Compute row Y positions per table column for exact port anchoring
+  const colRowPositions = new Map(); // tableKey -> Map(colName -> yCenter)
+  tables.forEach((t, i) => {
+    const yMap = new Map();
+    const pCol = plannedTargetColMap.get(t.key) || null;
+    const sec = getCardSections(t, state.density, pCol);
+    const headH = 48 + (t.alias && t.alias.toLowerCase() !== t.name.toLowerCase() ? 16 : 0);
+    let cy = pos[i].y + headH + 8;
 
-  const linkGeometries = er.links.map(l => {
-    const aIdx = er.tables.findIndex(t => t.key === l.from);
-    const bIdx = er.tables.findIndex(t => t.key === l.to);
+    if (sec.keys.length) {
+      cy += 18;
+      sec.keys.forEach(c => {
+        yMap.set(c.name, cy + ROW_HEIGHT / 2);
+        cy += ROW_HEIGHT;
+      });
+    }
+    if (sec.data.length) {
+      if (sec.keys.length) cy += 8;
+      cy += 18;
+      sec.data.forEach(c => {
+        yMap.set(c.name, cy + ROW_HEIGHT / 2);
+        cy += ROW_HEIGHT;
+      });
+    }
+    if (sec.plannedRow.length) {
+      cy += 6;
+      yMap.set(pCol, cy + ROW_HEIGHT / 2);
+      cy += ROW_HEIGHT;
+    }
+    colRowPositions.set(t.key, yMap);
+  });
+
+  // Deduplicate links per (from, to, kind) to avoid visual clutter
+  const dedupLinks = [];
+  const seenLinkKey = new Set();
+  links.forEach(l => {
+    const k = `${l.from}|${l.to}|${l.kind}`;
+    if (!seenLinkKey.has(k)) {
+      seenLinkKey.add(k);
+      dedupLinks.push(l);
+    }
+  });
+
+  const EDGE_COLORS = {
+    DATA_FLOW: "#38bdf8",
+    INNER: "#6366f1",
+    LEFT: "#10b981",
+    RIGHT: "#f59e0b",
+    FULL: "#ec4899",
+    CROSS: "#94a3b8",
+    UNION: "#f59e0b",
+    UDF: "#ec4899",
+    PLANNED: "#10b981"
+  };
+
+  const outCount = new Map(), inCount = new Map();
+  const linkGeoms = dedupLinks.map(l => {
+    const aIdx = tables.findIndex(t => t.key === l.from);
+    const bIdx = tables.findIndex(t => t.key === l.to);
     if (aIdx < 0 || bIdx < 0) return null;
+    const tA = tables[aIdx], tB = tables[bIdx];
+    const hA = tableCardHeight(tA, state.density, plannedTargetColMap.get(tA.key));
+    const hB = tableCardHeight(tB, state.density, plannedTargetColMap.get(tB.key));
 
-    const tA = er.tables[aIdx];
-    const tB = er.tables[bIdx];
+    const yMapA = colRowPositions.get(tA.key);
+    const yMapB = colRowPositions.get(tB.key);
 
-    const headHA = tableHeaderHeight(tA);
-    const headHB = tableHeaderHeight(tB);
+    let y1 = yMapA && l.leftCol && yMapA.has(l.leftCol)
+      ? yMapA.get(l.leftCol)
+      : pos[aIdx].y + Math.min(26 + (outCount.get(l.from) || 0) * 16, hA - 16);
+    outCount.set(l.from, (outCount.get(l.from) || 0) + 1);
 
-    // Source port Y
-    let p1Y;
-    if (l.leftCol && tA.dispCols && tA.dispCols.includes(l.leftCol)) {
-      const colIdx = tA.dispCols.indexOf(l.leftCol);
-      p1Y = pos[aIdx].y + headHA + colIdx * ROW_HEIGHT + ROW_HEIGHT / 2;
-    } else {
-      const outCount = outPortCounts.get(l.from) || 0;
-      outPortCounts.set(l.from, outCount + 1);
-      const hA = tableHeight(tA);
-      p1Y = pos[aIdx].y + Math.min(headHA / 2 + outCount * 18, hA - 14);
-    }
+    let y2 = yMapB && l.rightCol && yMapB.has(l.rightCol)
+      ? yMapB.get(l.rightCol)
+      : pos[bIdx].y + Math.min(26 + (inCount.get(l.to) || 0) * 16, hB - 16);
+    inCount.set(l.to, (inCount.get(l.to) || 0) + 1);
 
-    // Target port Y
-    let p2Y;
-    if (l.rightCol && tB.dispCols && tB.dispCols.includes(l.rightCol)) {
-      const colIdx = tB.dispCols.indexOf(l.rightCol);
-      p2Y = pos[bIdx].y + headHB + colIdx * ROW_HEIGHT + ROW_HEIGHT / 2;
-    } else {
-      const inCount = inPortCounts.get(l.to) || 0;
-      inPortCounts.set(l.to, inCount + 1);
-      const hB = tableHeight(tB);
-      p2Y = pos[bIdx].y + Math.min(headHB / 2 + inCount * 18, hB - 14);
-    }
-
-    const p1 = { x: pos[aIdx].x + TABLE_WIDTH, y: p1Y };
-    const p2 = { x: pos[bIdx].x, y: p2Y };
-
-    const dx = Math.max(50, Math.abs(p2.x - p1.x) / 2);
+    const p1 = { x: pos[aIdx].x + TABLE_WIDTH, y: y1 };
+    const p2 = { x: pos[bIdx].x, y: y2 };
+    const dx = Math.max(48, Math.abs(p2.x - p1.x) * 0.48);
     const d = `M ${p1.x} ${p1.y} C ${p1.x + dx} ${p1.y}, ${p2.x - dx} ${p2.y}, ${p2.x} ${p2.y}`;
 
-    let badgeX = (p1.x + p2.x) / 2;
-    let badgeY = (p1.y + p2.y) / 2;
+    const midX = (p1.x + p2.x) / 2;
+    const midY = (p1.y + p2.y) / 2;
+    const isPlanEdge = Boolean(l.isPlanned || (planPathSet.has(l.from) && planPathSet.has(l.to)));
+    const label = l.kind === "DATA_FLOW" ? "FROM" : l.kind === "PLANNED" ? l.label : l.kind;
 
-    const labelText = l.label || l.kind || "LINK";
-    const labelLines = wrapLabelText(labelText, 18);
-    const maxLineLen = Math.max(...labelLines.map(line => line.length));
-    const badgeW = Math.max(64, maxLineLen * 7 + 22);
-    const lineHeight = 13;
-    const badgeH = Math.max(20, labelLines.length * lineHeight + 8);
-
-    return {
-      link: l,
-      aIdx, bIdx,
-      p1, p2, dx, d,
-      badgeX, badgeY,
-      badgeW, badgeH,
-      labelLines,
-      color: JOIN_COLORS[l.kind.toUpperCase()] || JOIN_COLORS.LINK
-    };
+    return { link: l, p1, p2, d, midX, midY, label, color: EDGE_COLORS[l.kind] || "#64748b", isPlanEdge };
   }).filter(Boolean);
 
-  const MIN_BADGE_Y = 32;
-
-  // Collision Resolution Pass 1: Prevent Badges from Overlapping Table Cards
-  linkGeometries.forEach(g => {
-    er.tables.forEach((t, i) => {
-      const tx = pos[i].x;
-      const ty = pos[i].y;
-      const tw = TABLE_WIDTH;
-      const th = tableHeight(t);
-
-      const bx1 = g.badgeX - g.badgeW / 2;
-      const bx2 = g.badgeX + g.badgeW / 2;
-      const by1 = g.badgeY - g.badgeH / 2;
-      const by2 = g.badgeY + g.badgeH / 2;
-
-      // Real geometric bounding box overlap check (with 4px margin)
-      const overlapX = (bx1 < tx + tw + 4) && (bx2 > tx - 4);
-      const overlapY = (by1 < ty + th + 4) && (by2 > ty - 4);
-
-      if (overlapX && overlapY) {
-        if (g.badgeY < ty + th / 2) {
-          g.badgeY = Math.max(MIN_BADGE_Y + g.badgeH / 2, ty - g.badgeH / 2 - 8);
-        } else {
-          g.badgeY = ty + th + g.badgeH / 2 + 8;
-        }
-      }
-    });
-  });
-
-  // Collision Resolution Pass 2: Prevent Badges from Overlapping Each Other
-  for (let iter = 0; iter < 12; iter++) {
-    let hadOverlap = false;
-    for (let i = 0; i < linkGeometries.length; i++) {
-      for (let j = i + 1; j < linkGeometries.length; j++) {
-        const g1 = linkGeometries[i];
-        const g2 = linkGeometries[j];
-
-        const dx = Math.abs(g1.badgeX - g2.badgeX);
-        const dy = Math.abs(g1.badgeY - g2.badgeY);
-
-        const minDistX = (g1.badgeW + g2.badgeW) / 2 + 8;
-        const minDistY = (g1.badgeH + g2.badgeH) / 2 + 6;
-
-        if (dx < minDistX && dy < minDistY) {
-          hadOverlap = true;
-          const shiftY = minDistY - dy + 2;
-          if (g1.badgeY <= g2.badgeY) {
-            g1.badgeY -= shiftY / 2;
-            g2.badgeY += shiftY / 2;
-          } else {
-            g1.badgeY += shiftY / 2;
-            g2.badgeY -= shiftY / 2;
-          }
-          if (dx < 6) {
-            g1.badgeX -= 12;
-            g2.badgeX += 12;
-          }
+  // De-overlap edge labels gently
+  for (let pass = 0; pass < 8; pass++) {
+    for (let i = 0; i < linkGeoms.length; i++) {
+      for (let j = i + 1; j < linkGeoms.length; j++) {
+        const g1 = linkGeoms[i], g2 = linkGeoms[j];
+        if (Math.abs(g1.midX - g2.midX) < 68 && Math.abs(g1.midY - g2.midY) < 22) {
+          g1.midY -= 12;
+          g2.midY += 12;
         }
       }
     }
-    // Clamp all badges so their top edge never goes above MIN_BADGE_Y
-    linkGeometries.forEach(g => {
-      if (g.badgeY - g.badgeH / 2 < MIN_BADGE_Y) {
-        g.badgeY = MIN_BADGE_Y + g.badgeH / 2;
-      }
-    });
-    if (!hadOverlap) break;
   }
 
-  // SVG dimensions
-  let maxX = 0, maxY = 0;
-  er.tables.forEach((t, i) => {
-    maxX = Math.max(maxX, pos[i].x + TABLE_WIDTH + 100);
-    maxY = Math.max(maxY, pos[i].y + tableHeight(t) + 70);
-  });
+  // 1. Pre-compute Peer Join Key Bridges (between joined sibling tables)
+  const seenBridges = new Set();
+  const bridgeGeoms = [];
+  const colBridgeCounts = new Map();
+  bridges.forEach(b => {
+    const aIdx = tables.findIndex(t => t.key === b.leftKey);
+    const bIdx = tables.findIndex(t => t.key === b.rightKey);
+    if (aIdx < 0 || bIdx < 0) return;
+    const bKey = [b.leftKey, b.rightKey, b.leftCol, b.rightCol].sort().join("|");
+    if (seenBridges.has(bKey)) return;
+    seenBridges.add(bKey);
 
-  linkGeometries.forEach(g => {
-    maxX = Math.max(maxX, g.badgeX + g.badgeW / 2 + 40);
-    maxY = Math.max(maxY, g.badgeY + g.badgeH / 2 + 40);
-  });
+    const yA = (colRowPositions.get(b.leftKey) && colRowPositions.get(b.leftKey).get(b.leftCol)) || (pos[aIdx].y + 30);
+    const yB = (colRowPositions.get(b.rightKey) && colRowPositions.get(b.rightKey).get(b.rightCol)) || (pos[bIdx].y + 30);
 
-  let svg = `<svg width="${maxX}" height="${maxY}" viewBox="0 0 ${maxX} ${maxY}">`;
-  svg += `<defs>
-    <filter id="erGlow" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-  </defs>`;
+    const sameCol = Math.abs(pos[aIdx].x - pos[bIdx].x) < 40;
+    const xA = sameCol ? pos[aIdx].x : (pos[aIdx].x < pos[bIdx].x ? pos[aIdx].x + TABLE_WIDTH : pos[aIdx].x);
+    const xB = sameCol ? pos[bIdx].x : (pos[aIdx].x < pos[bIdx].x ? pos[bIdx].x : pos[bIdx].x + TABLE_WIDTH);
 
-  // Draw Edges & Badges
-  linkGeometries.forEach(g => {
-    const l = g.link;
-    svg += `<g class="er-join" data-a="${l.from}" data-b="${l.to}">`;
-    svg += `<path class="er-hit" d="${g.d}" stroke="transparent" stroke-width="14" fill="none"/>`;
-    svg += `<path class="er-glow" d="${g.d}" stroke="${g.color}" stroke-width="8" fill="none" filter="url(#erGlow)"/>`;
-    svg += `<path class="er-line" d="${g.d}" stroke="${g.color}" stroke-width="2.2" stroke-dasharray="${l.kind==='UDF'?'4 3':''}" fill="none"/>`;
-    svg += `<circle class="er-port" cx="${g.p1.x}" cy="${g.p1.y}" r="4" fill="${g.color}"/>`;
-    svg += `<circle class="er-port" cx="${g.p2.x}" cy="${g.p2.y}" r="4" fill="${g.color}"/>`;
-
-    const lineHeight = 13;
-    const startY = 3.5 - (g.labelLines.length - 1) * (lineHeight / 2);
-
-    svg += `<g class="er-badge" transform="translate(${g.badgeX},${g.badgeY})">
-      <rect x="${-g.badgeW/2}" y="${-g.badgeH/2}" width="${g.badgeW}" height="${g.badgeH}" rx="${Math.min(10, g.badgeH/2)}" fill="${g.color}" stroke="#0a0a0c" stroke-width="1.5"/>
-      <text text-anchor="middle" class="er-badge-txt">`;
-    g.labelLines.forEach((line, li) => {
-      if (li === 0) {
-        svg += `<tspan x="0" y="${startY}">${esc(line)}</tspan>`;
-      } else {
-        svg += `<tspan x="0" dy="${lineHeight}">${esc(line)}</tspan>`;
-      }
-    });
-    svg += `</text></g></g>`;
-  });
-
-  // Draw Table Nodes
-  er.tables.forEach((t, i) => {
-    const x = pos[i].x;
-    const y = pos[i].y;
-    const headH = tableHeaderHeight(t);
-    const h = tableHeight(t);
-    const typeCls = t.type || "physical";
-
-    const nameLines = wrapTableName(t.name, 19);
-    const hasAlias = Boolean(t.alias && t.alias.toLowerCase() !== t.name.toLowerCase());
-
-    svg += `<g class="er-table ${typeCls}" data-key="${t.key}">`;
-    svg += `<rect class="er-card ${typeCls}" x="${x}" y="${y}" width="${TABLE_WIDTH}" height="${h}" />`;
-    svg += `<path class="thead-rect" d="M ${x} ${y+8} a8,8 0 0 1 8,-8 h${TABLE_WIDTH-16} a8,8 0 0 1 8,8 v${headH-8} h-${TABLE_WIDTH} z" />`;
-    svg += `<circle class="er-origin ${typeCls}" cx="${x+14}" cy="${y+20}" r="4" />`;
-
-    nameLines.forEach((line, li) => {
-      const lineY = y + 22 + li * 16;
-      svg += `<text class="tname" x="${x+26}" y="${lineY}">${esc(line)}</text>`;
-    });
-
-    svg += `<text class="er-type-badge ${typeCls}" x="${x+TABLE_WIDTH-12}" y="${y+16}" text-anchor="end">${typeCls.toUpperCase()}</text>`;
-
-    if (hasAlias) {
-      const aliasY = y + 22 + nameLines.length * 16 + 2;
-      const aliasTxtStr = `AS ${t.alias}`;
-      const badgeW = Math.max(42, aliasTxtStr.length * 6.5 + 10);
-      svg += `<g class="er-alias-pill" title="Table Nickname: ${esc(t.alias)}">`;
-      svg += `<rect x="${x+26}" y="${aliasY-11}" width="${badgeW}" height="15" rx="4" class="alias-bg ${typeCls}" />`;
-      svg += `<text x="${x+31}" y="${aliasY}" class="alias-txt ${typeCls}">${esc(aliasTxtStr)}</text>`;
-      svg += `</g>`;
+    let ctrlX, labelX;
+    if (sameCol) {
+      const colBucket = Math.round(pos[aIdx].x);
+      const count = colBridgeCounts.get(colBucket) || 0;
+      colBridgeCounts.set(colBucket, count + 1);
+      const offset = 58 + count * 28;
+      ctrlX = pos[aIdx].x - offset;
+      // Cubic bezier midpoint at t=0.5 is 0.25*xA + 0.75*ctrlX
+      labelX = 0.25 * xA + 0.75 * ctrlX;
+    } else {
+      ctrlX = (xA + xB) / 2;
+      labelX = ctrlX;
     }
 
-    (t.dispCols || []).forEach((c, ci) => {
-      const rowY = y + headH + ci * ROW_HEIGHT;
-      const cy = rowY + ROW_HEIGHT / 2 + 4;
-      svg += `<text class="trow" x="${x+14}" y="${cy}">${esc(c)}</text>`;
-    });
+    const d = `M ${xA} ${yA} C ${ctrlX} ${yA}, ${ctrlX} ${yB}, ${xB} ${yB}`;
+    const labelY = (yA + yB) / 2;
+    const badgeText = b.leftCol === b.rightCol ? `= ${b.leftCol}` : `${b.leftCol}=${b.rightCol}`;
+    const bw = Math.max(46, badgeText.length * 6.0 + 14);
+
+    bridgeGeoms.push({ b, xA, yA, xB, yB, ctrlX, d, labelX, labelY, badgeText, bw });
+  });
+
+  // Compute full bounding box including cards, edge pills, and bridge arcs/badges
+  let minX = 0, minY = 0, maxX = 400, maxY = 300;
+  tables.forEach((t, i) => {
+    const h = tableCardHeight(t, state.density, plannedTargetColMap.get(t.key));
+    minX = Math.min(minX, pos[i].x - 24);
+    minY = Math.min(minY, pos[i].y - 24);
+    maxX = Math.max(maxX, pos[i].x + TABLE_WIDTH + 80);
+    maxY = Math.max(maxY, pos[i].y + h + 60);
+  });
+  linkGeoms.forEach(g => {
+    const pillW = Math.max(48, g.label.length * 6.5 + 14);
+    minX = Math.min(minX, g.midX - pillW / 2 - 16);
+    minY = Math.min(minY, g.midY - 24);
+    maxX = Math.max(maxX, g.midX + pillW / 2 + 24);
+    maxY = Math.max(maxY, g.midY + 24);
+  });
+  bridgeGeoms.forEach(bg => {
+    minX = Math.min(minX, bg.ctrlX - 16, bg.labelX - bg.bw / 2 - 20);
+    minY = Math.min(minY, bg.labelY - 20);
+    maxX = Math.max(maxX, bg.labelX + bg.bw / 2 + 20);
+    maxY = Math.max(maxY, bg.labelY + 20);
+  });
+
+  const vbW = Math.ceil(maxX - minX);
+  const vbH = Math.ceil(maxY - minY);
+
+  // Compute traced column set if a column is selected
+  const tracedSet = new Set(); // "tableKey::colName"
+  if (state.tracedCol) {
+    const queue = [state.tracedCol];
+    tracedSet.add(`${state.tracedCol.tableKey}::${state.tracedCol.colName}`);
+    // Trace downstream
+    let guard = 0;
+    while (queue.length && guard < 40) {
+      guard++;
+      const cur = queue.shift();
+      tables.forEach(t => {
+        t.colMap.forEach(c => {
+          if (c.sources && c.sources.some(s => s.tableKey === cur.tableKey && s.col === cur.colName)) {
+            const k = `${t.key}::${c.name}`;
+            if (!tracedSet.has(k)) { tracedSet.add(k); queue.push({ tableKey: t.key, colName: c.name }); }
+          }
+          // Same-name passthrough on joined/linked nodes
+          if (c.name === cur.colName && links.some(l => l.from === cur.tableKey && l.to === t.key)) {
+            const k = `${t.key}::${c.name}`;
+            if (!tracedSet.has(k)) { tracedSet.add(k); queue.push({ tableKey: t.key, colName: c.name }); }
+          }
+        });
+      });
+      // Trace upstream from cur
+      const curTable = tables.find(t => t.key === cur.tableKey);
+      const curCol = curTable ? curTable.colMap.get(cur.colName) : null;
+      if (curCol && curCol.sources) {
+        curCol.sources.forEach(s => {
+          const k = `${s.tableKey}::${s.col}`;
+          if (!tracedSet.has(k)) { tracedSet.add(k); queue.push({ tableKey: s.tableKey, colName: s.col }); }
+        });
+      }
+    }
+  }
+
+  let svg = `<svg width="${vbW}" height="${vbH}" viewBox="${minX} ${minY} ${vbW} ${vbH}">`;
+
+  // 1. Render Peer Join Key Bridges
+  bridgeGeoms.forEach(bg => {
+    const b = bg.b;
+    svg += `<g class="er-bridge-group" data-a="${b.leftKey}" data-b="${b.rightKey}">
+      <path class="er-bridge" d="${bg.d}"/>
+      <circle cx="${bg.xA}" cy="${bg.yA}" r="3" fill="#38bdf8"/>
+      <circle cx="${bg.xB}" cy="${bg.yB}" r="3" fill="#38bdf8"/>
+      <g class="er-bridge-badge" transform="translate(${bg.labelX},${bg.labelY})">
+        <rect x="${-bg.bw/2}" y="-9" width="${bg.bw}" height="18" rx="4"/>
+        <text text-anchor="middle" y="3.5">${esc(bg.badgeText)}</text>
+      </g>
+    </g>`;
+  });
+
+  // 2. Flow Edges
+  linkGeoms.forEach(g => {
+    const l = g.link;
+    const pillW = Math.max(48, g.label.length * 6.5 + 14);
+    const dash = l.kind === "UDF" || l.isPlanned ? 'stroke-dasharray="5 3"' : "";
+    svg += `<g class="er-join ${g.isPlanEdge ? "plan-edge" : ""}" data-a="${l.from}" data-b="${l.to}">
+      <path d="${g.d}" stroke="transparent" stroke-width="12" fill="none"/>
+      <path class="er-line" d="${g.d}" stroke="${g.color}" stroke-width="${g.isPlanEdge ? 2.6 : 1.8}" ${dash}/>
+      <circle cx="${g.p1.x}" cy="${g.p1.y}" r="3.5" fill="${g.isPlanEdge ? "#10b981" : g.color}"/>
+      <circle cx="${g.p2.x}" cy="${g.p2.y}" r="3.5" fill="${g.isPlanEdge ? "#10b981" : g.color}"/>
+      <g class="er-edge-pill" transform="translate(${g.midX},${g.midY})">
+        <rect x="${-pillW/2}" y="-10" width="${pillW}" height="20" rx="4"/>
+        <text text-anchor="middle" y="3.5">${esc(g.label)}</text>
+      </g>
+    </g>`;
+  });
+
+  // 3. Unified Tiered Table Cards
+  tables.forEach((t, i) => {
+    const x = pos[i].x, y = pos[i].y;
+    const pCol = plannedTargetColMap.get(t.key) || null;
+    const sec = getCardSections(t, state.density, pCol);
+    const hasAlias = Boolean(t.alias && t.alias.toLowerCase() !== t.name.toLowerCase());
+    const headH = 48 + (hasAlias ? 16 : 0);
+    const h = tableCardHeight(t, state.density, pCol);
+    const typeCls = t.type || "physical";
+    const isSel = state.selectedNodeKey === t.key ? "selected" : "";
+    const isPlanHit = planPathSet.has(t.key) ? "plan-hit" : "";
+    const displayName = t.name.length > 26 ? "…" + t.name.slice(-25) : t.name;
+    const typeLabel = typeCls === "physical" ? "SOURCE" : typeCls === "planned" ? "NEW EXTERNAL" : typeCls.toUpperCase();
+
+    svg += `<g class="er-table ${typeCls} ${isSel} ${isPlanHit}" data-key="${t.key}">`;
+    svg += `<rect class="er-card ${typeCls}" x="${x}" y="${y}" width="${TABLE_WIDTH}" height="${h}"/>`;
+    svg += `<path class="thead-rect" d="M ${x} ${y+8} a8,8 0 0 1 8,-8 h${TABLE_WIDTH-16} a8,8 0 0 1 8,8 v${headH-8} h-${TABLE_WIDTH} z"/>`;
+    svg += `<text class="tmeta" x="${x+12}" y="${y+16}">${esc(typeLabel)}</text>`;
+    svg += `<text class="tname" x="${x+12}" y="${y+35}">${esc(displayName)}</text>`;
+    if (hasAlias) {
+      svg += `<text class="tmeta" x="${x+12}" y="${y+51}" style="fill:#94a3b8;">alias: ${esc(t.alias)}</text>`;
+    }
+
+    let cy = y + headH + 8;
+
+    const renderColRow = (col, rowClass) => {
+      const traced = tracedSet.has(`${t.key}::${col.name}`) ? "is-traced" : "";
+      const roleText = col.keyTags && col.keyTags.size
+        ? Array.from(col.keyTags).join("·")
+        : (col.role && col.role !== "OUT" ? col.role : "");
+      const colDisp = col.name.length > 24 ? col.name.slice(0, 23) + "…" : col.name;
+      svg += `<g class="er-col-row ${rowClass} ${traced}" data-tkey="${t.key}" data-col="${esc(col.name)}">
+        <rect class="er-col-bg" x="${x+4}" y="${cy}" width="${TABLE_WIDTH-8}" height="${ROW_HEIGHT}" rx="4"/>
+        <text class="er-col-name" x="${x+12}" y="${cy + 16}">${esc(colDisp)}</text>
+        ${roleText ? `<text class="er-col-role" x="${x+TABLE_WIDTH-12}" y="${cy + 15.5}">${esc(roleText)}</text>` : ""}
+      </g>`;
+      cy += ROW_HEIGHT;
+    };
+
+    if (sec.keys.length) {
+      svg += `<text class="er-sec-label" x="${x+12}" y="${cy+11}">KEYS &amp; JOINS</text>`;
+      cy += 18;
+      sec.keys.forEach(c => renderColRow(c, "is-key"));
+    }
+
+    if (sec.data.length) {
+      if (sec.keys.length) {
+        svg += `<line class="er-divider" x1="${x+10}" y1="${cy+4}" x2="${x+TABLE_WIDTH-10}" y2="${cy+4}"/>`;
+        cy += 8;
+      }
+      svg += `<text class="er-sec-label" x="${x+12}" y="${cy+11}">COLUMNS &amp; METRICS</text>`;
+      cy += 18;
+      sec.data.forEach(c => renderColRow(c, ""));
+    }
+
+    if (sec.plannedRow.length) {
+      cy += 6;
+      sec.plannedRow.forEach(pr => renderColRow(pr, "is-planned"));
+    }
+
+    if (sec.filters.length) {
+      svg += `<line class="er-divider" x1="${x+10}" y1="${cy+4}" x2="${x+TABLE_WIDTH-10}" y2="${cy+4}"/>`;
+      cy += 8;
+      svg += `<text class="er-sec-label" x="${x+12}" y="${cy+11}">FILTER-ONLY</text>`;
+      cy += 18;
+      sec.filters.forEach(c => renderColRow(c, "is-filter"));
+    }
+
+    if (!sec.keys.length && !sec.data.length && !sec.filters.length && !sec.plannedRow.length) {
+      svg += `<text class="er-col-name" x="${x+12}" y="${cy+16}" style="fill:#64748b;">${t.colMap.size} columns (keys view)</text>`;
+    }
 
     svg += `</g>`;
   });
 
   svg += `</svg>`;
-  el.innerHTML = tabsHtml + svg;
-  wireERTabs(el, targetId, scopes);
-  wireERHoverAndInspector(el, er);
+  container.innerHTML = svg;
+  applyZoom(state.zoom);
+  wireCanvasInteractions(container, tables, links);
 }
 
-function wireERTabs(el, targetId, scopes) {
-  el.querySelectorAll(".er-tab").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const i = parseInt(btn.getAttribute("data-scope"), 10);
-      window.__erActiveScope = i;
-      renderERBoth();
-    });
-  });
-}
-
-function wireERHoverAndInspector(el, er) {
-  const svgEl = el.querySelector("svg");
+function wireCanvasInteractions(container, tables, links) {
+  const svgEl = container.querySelector("svg");
   if (!svgEl) return;
 
-  const tables = svgEl.querySelectorAll(".er-table");
-  const joins = svgEl.querySelectorAll(".er-join");
+  const tableEls = svgEl.querySelectorAll(".er-table");
+  const joinEls = svgEl.querySelectorAll(".er-join");
+  const bridgeEls = svgEl.querySelectorAll(".er-bridge-group");
 
-  tables.forEach(t => {
-    const key = t.getAttribute("data-key");
-    t.addEventListener("click", (e) => {
-      if (el.__wasDragged) return;
-      showInspector(key, er);
+  tableEls.forEach(tEl => {
+    const key = tEl.getAttribute("data-key");
+    tEl.addEventListener("click", (e) => {
+      if (container.__wasDragged) return;
+      if (e.target.closest(".er-col-row")) return;
+      state.selectedNodeKey = key;
+      state.tracedCol = null;
+      document.getElementById("traceStatus").textContent = "Click any column to trace lineage · Drag canvas to pan";
+      openInspectorForTable(key);
+      renderER();
     });
 
-    t.addEventListener("mouseenter", () => {
+    tEl.addEventListener("mouseenter", () => {
       svgEl.classList.add("has-hover");
-      // Find upstream and downstream
       const up = new Set(), down = new Set();
-      er.links.forEach(l => {
+      links.forEach(l => {
         if (l.to === key) up.add(l.from);
         if (l.from === key) down.add(l.to);
       });
-
-      tables.forEach(tb => {
+      tableEls.forEach(tb => {
         const k = tb.getAttribute("data-key");
         if (k === key) tb.classList.remove("faded");
         else if (up.has(k)) { tb.classList.remove("faded"); tb.classList.add("upstream"); }
         else if (down.has(k)) { tb.classList.remove("faded"); tb.classList.add("downstream"); }
         else tb.classList.add("faded");
       });
-
-      joins.forEach(j => {
-        const a = j.getAttribute("data-a");
-        const b = j.getAttribute("data-b");
-        if (a === key || b === key) j.classList.remove("faded");
-        else j.classList.add("faded");
+      joinEls.forEach(j => {
+        const a = j.getAttribute("data-a"), b = j.getAttribute("data-b");
+        j.classList.toggle("faded", a !== key && b !== key);
+      });
+      bridgeEls.forEach(br => {
+        const a = br.getAttribute("data-a"), b = br.getAttribute("data-b");
+        br.classList.toggle("faded", a !== key && b !== key);
       });
     });
 
-    t.addEventListener("mouseleave", () => {
+    tEl.addEventListener("mouseleave", () => {
       svgEl.classList.remove("has-hover");
-      tables.forEach(tb => tb.classList.remove("faded", "upstream", "downstream"));
-      joins.forEach(j => j.classList.remove("faded"));
+      tableEls.forEach(tb => tb.classList.remove("faded", "upstream", "downstream"));
+      joinEls.forEach(j => j.classList.remove("faded"));
+      bridgeEls.forEach(br => br.classList.remove("faded"));
+    });
+  });
+
+  // Column row click -> trace column lineage + inspect
+  svgEl.querySelectorAll(".er-col-row").forEach(rowEl => {
+    rowEl.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (container.__wasDragged) return;
+      const tkey = rowEl.getAttribute("data-tkey");
+      const col = rowEl.getAttribute("data-col");
+      if (col.startsWith("+ ")) return;
+      state.tracedCol = { tableKey: tkey, colName: col };
+      state.selectedNodeKey = tkey;
+      document.getElementById("traceStatus").textContent = `Tracing column: ${tkey}.${col}`;
+      openInspectorForTable(tkey, col);
+      renderER();
     });
   });
 }
 
-function showInspector(key, er) {
-  const node = er.tables.find(t => t.key === key);
-  if (!node) return;
+// ---------- Inspector Renderer ----------
+function openInspectorForTable(key, focusedCol = null) {
+  state.drawerOpen = true;
+  state.drawerTab = "inspector";
+  syncDrawerUI();
 
-  const insp = document.getElementById("erInspector");
-  if (!insp) return;
-
-  const hasAlias = Boolean(node.alias && node.alias.toLowerCase() !== node.name.toLowerCase());
-  const aliasBadge = hasAlias ? ` <span class="chip col" style="font-size:11px;margin-left:4px;">AS ${esc(node.alias)}</span>` : '';
-
-  document.getElementById("inspTitle").innerHTML = `<b style="color:var(--accent)">${esc(node.name)}</b>${aliasBadge} (${node.type.toUpperCase()})`;
-  document.getElementById("inspInputs").innerHTML = Array.from(node.inputs).length ? Array.from(node.inputs).map(i => `<span class="chip table">${esc(i)}</span>`).join(" ") : "None (Base Source)";
-  document.getElementById("inspOutputs").innerHTML = Array.from(node.outputs).length ? Array.from(node.outputs).map(o => `<span class="chip table">${esc(o)}</span>`).join(" ") : "None (Final Output)";
-
-  insp.classList.add("open");
-}
-
-const inspCloseBtn = document.getElementById("inspClose");
-if (inspCloseBtn) inspCloseBtn.addEventListener("click", () => {
-  const insp = document.getElementById("erInspector");
-  if (insp) insp.classList.remove("open");
-});
-
-function syncPipelineFs() {
-  const pipelineEl = document.getElementById("pipeline");
-  const pipelineFsEl = document.getElementById("pipelineFs");
-  if (pipelineEl && pipelineFsEl) {
-    pipelineFsEl.innerHTML = pipelineEl.innerHTML;
-  }
-}
-
-function render(stages) {
-  const el = document.getElementById("pipeline");
-  if (!stages.length) {
-    el.innerHTML = `<div class="empty-state">No clauses found.</div>`;
-    syncPipelineFs();
+  const node = state.analysis ? state.analysis.globalNodes.get(key) : null;
+  const emptyEl = document.getElementById("inspectorEmpty");
+  const contentEl = document.getElementById("inspectorContent");
+  if (!node) {
+    emptyEl.classList.remove("hidden");
+    contentEl.classList.add("hidden");
     return;
   }
-  let html = "";
-  stages.forEach((s, idx) => {
-    html += `<div class="stage">
-      <div class="stage-head">
-        <div class="stage-num">${idx+1}</div>
-        <div class="stage-title">${esc(s.title)}</div>
-        <div class="stage-type">${esc(s.type)}</div>
-      </div>
-      <div class="stage-desc">${s.desc}</div>
-      <div class="stage-body">${s.body}</div>
+
+  emptyEl.classList.add("hidden");
+  contentEl.classList.remove("hidden");
+
+  const cols = Array.from(node.colMap.values());
+  const keys = cols.filter(c => c.isKey);
+  const data = cols.filter(c => !c.isKey && !c.isFilterOnly);
+  const filters = cols.filter(c => !c.isKey && c.isFilterOnly);
+
+  const inputs = Array.from(node.inputs);
+  const outputs = Array.from(node.outputs);
+
+  let html = `<div class="section-block">
+    <div class="insp-title">${esc(node.name)}</div>
+    <div class="insp-sub">
+      <span>${esc(node.dataset || node.type.toUpperCase())}</span>
+      ${node.alias ? `<span>·</span><span>Alias: <code>${esc(node.alias)}</code></span>` : ""}
+      <span>·</span><span>${cols.length} columns</span>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:6px;">
+      ${node.type !== "physical" ? `<button class="btn btn-sm btn-primary" id="inspAddHereBtn" type="button">+ Plan adding a column here</button>` : ""}
+      ${node.type === "physical" ? `<button class="btn btn-sm btn-primary" id="inspSourceFromHereBtn" type="button">Pull a column from here</button>` : ""}
+    </div>
+  </div>`;
+
+  if (focusedCol && node.colMap.has(focusedCol)) {
+    const fc = node.colMap.get(focusedCol);
+    const srcTxt = fc.sources && fc.sources.length
+      ? fc.sources.map(s => `${s.tableKey}.${s.col}`).join(", ")
+      : "Direct / Base column";
+    html += `<div class="section-block">
+      <div class="section-kicker">Focused Column</div>
+      <div class="kv-row"><code>${esc(fc.name)}</code><span class="role">${esc(Array.from(fc.keyTags || []).join("·") || fc.role || "COL")}</span></div>
+      ${fc.expr ? `<div style="font-size:11.5px;color:var(--text-soft);">Expression: <code>${esc(fc.expr)}</code></div>` : ""}
+      <div style="font-size:11.5px;color:var(--muted);">Upstream source(s): ${esc(srcTxt)}</div>
     </div>`;
-  });
-  el.innerHTML = html;
-  el.scrollTop = 0;
-  syncPipelineFs();
+  }
+
+  html += `<div class="section-block">
+    <div class="section-kicker">Lineage Connections</div>
+    <div style="font-size:12px;color:var(--text-soft);"><strong>Upstream:</strong> ${inputs.length ? inputs.map(i => `<code>${esc(i)}</code>`).join(", ") : "None (Base Source)"}</div>
+    <div style="font-size:12px;color:var(--text-soft);"><strong>Downstream:</strong> ${outputs.length ? outputs.map(o => `<code>${esc(o)}</code>`).join(", ") : "None (Final Output)"}</div>
+  </div>`;
+
+  if (keys.length) {
+    html += `<div class="section-block">
+      <div class="section-kicker">Keys &amp; Joins (${keys.length})</div>
+      <div class="kv-list">${keys.map(c => `<div class="kv-row"><code>${esc(c.name)}</code><span class="role">${esc(Array.from(c.keyTags).join(" · "))}</span></div>`).join("")}</div>
+    </div>`;
+  }
+
+  if (data.length) {
+    html += `<div class="section-block">
+      <div class="section-kicker">Columns &amp; Metrics (${data.length})</div>
+      <div class="kv-list">${data.map(c => `<div class="kv-row"><code>${esc(c.name)}</code><span class="role">${esc(c.role || "COL")}</span></div>`).join("")}</div>
+    </div>`;
+  }
+
+  if (filters.length) {
+    html += `<div class="section-block">
+      <div class="section-kicker">Filter-Only Columns (${filters.length})</div>
+      <div class="kv-list">${filters.map(c => `<div class="kv-row"><code>${esc(c.name)}</code><span class="role">WHERE/FILTER</span></div>`).join("")}</div>
+    </div>`;
+  }
+
+  contentEl.innerHTML = html;
+
+  const addHereBtn = document.getElementById("inspAddHereBtn");
+  if (addHereBtn) {
+    addHereBtn.addEventListener("click", () => {
+      document.getElementById("planTargetSelect").value = key;
+      state.drawerTab = "planner";
+      syncDrawerUI();
+      runColumnPlanner();
+    });
+  }
+  const srcHereBtn = document.getElementById("inspSourceFromHereBtn");
+  if (srcHereBtn) {
+    srcHereBtn.addEventListener("click", () => {
+      state.sourceMode = "existing";
+      syncSourceModeUI();
+      document.getElementById("planSourceSelect").value = key;
+      state.drawerTab = "planner";
+      syncDrawerUI();
+      runColumnPlanner();
+    });
+  }
 }
 
-// ---------- Syntax Highlighting Engine ----------
+// ---------- Column Addition & Impact Planner Engine ----------
+function populatePlannerSelectors() {
+  const analysis = state.analysis;
+  const targetSel = document.getElementById("planTargetSelect");
+  const sourceSel = document.getElementById("planSourceSelect");
+  const bridgeSel = document.getElementById("planBridgeSelect");
+  if (!analysis || !analysis.globalNodes.size) {
+    targetSel.innerHTML = "";
+    sourceSel.innerHTML = "";
+    bridgeSel.innerHTML = "";
+    return;
+  }
+  const nodes = Array.from(analysis.globalNodes.values());
+
+  const targets = nodes.filter(n => n.type === "output" || n.type === "temp" || n.type === "cte");
+  const sources = nodes.filter(n => n.type !== "udf");
+
+  const prevTarget = targetSel.value;
+  const prevSource = sourceSel.value;
+  const prevBridge = bridgeSel.value;
+
+  targetSel.innerHTML = targets.map(n => `<option value="${esc(n.key)}">${esc(n.name)} (${n.type.toUpperCase()})</option>`).join("");
+  if (targets.some(t => t.key === prevTarget)) targetSel.value = prevTarget;
+  else if (targets.some(t => t.key === "final_output")) targetSel.value = "final_output";
+
+  sourceSel.innerHTML = sources.map(n => `<option value="${esc(n.key)}">${esc(n.name)} (${n.type.toUpperCase()})</option>`).join("");
+  if (sources.some(s => s.key === prevSource)) sourceSel.value = prevSource;
+  else {
+    const firstPhys = sources.find(s => s.type === "physical");
+    if (firstPhys) sourceSel.value = firstPhys.key;
+  }
+
+  bridgeSel.innerHTML = sources.map(n => `<option value="${esc(n.key)}">${esc(n.name)}</option>`).join("");
+  if (sources.some(s => s.key === prevBridge)) bridgeSel.value = prevBridge;
+  else {
+    const firstPhys = sources.find(s => s.type === "physical");
+    if (firstPhys) bridgeSel.value = firstPhys.key;
+  }
+}
+
+function findShortestPath(links, startKey, targetKey) {
+  if (startKey === targetKey) return [startKey];
+  const adj = new Map();
+  links.forEach(l => {
+    if (l.kind === "UDF") return;
+    if (!adj.has(l.from)) adj.set(l.from, []);
+    adj.get(l.from).push(l.to);
+  });
+
+  const queue = [[startKey]];
+  const visited = new Set([startKey]);
+  while (queue.length) {
+    const path = queue.shift();
+    const cur = path[path.length - 1];
+    const neighbors = adj.get(cur) || [];
+    for (const next of neighbors) {
+      if (next === targetKey) return [...path, next];
+      if (!visited.has(next)) {
+        visited.add(next);
+        queue.push([...path, next]);
+      }
+    }
+  }
+  return null;
+}
+
+function runColumnPlanner() {
+  const analysis = state.analysis;
+  const sumBox = document.getElementById("planSummaryBox");
+  const hopsList = document.getElementById("planHopsList");
+  if (!analysis || !analysis.globalNodes.size) {
+    sumBox.innerHTML = `<div class="plan-banner">Parse a SQL script to plan column additions.</div>`;
+    hopsList.innerHTML = "";
+    state.planResult = null;
+    return;
+  }
+
+  const targetKey = document.getElementById("planTargetSelect").value;
+  const rawColName = document.getElementById("planNewColInput").value.trim().replace(/\s+/g, "_");
+  if (!rawColName) {
+    sumBox.innerHTML = `<div class="plan-banner">Enter a column name above to calculate impact and SQL changes.</div>`;
+    hopsList.innerHTML = "";
+    state.planResult = null;
+    renderER();
+    return;
+  }
+  const colName = rawColName;
+  const aggMode = document.getElementById("planAggSelect").value;
+
+  const isExternal = state.sourceMode === "external";
+  const startKey = isExternal
+    ? document.getElementById("planBridgeSelect").value
+    : document.getElementById("planSourceSelect").value;
+
+  const extTableName = (document.getElementById("planExtTableInput").value || "").trim() || "new_table";
+  const bridgeJoinKind = document.getElementById("planJoinKindSelect").value;
+  const bridgeLeftCol = (document.getElementById("planBridgeLeftCol").value || "").trim() || "join_key";
+  const bridgeRightCol = (document.getElementById("planBridgeRightCol").value || "").trim() || "join_key";
+
+  if (!targetKey || !startKey) return;
+
+  const path = findShortestPath(analysis.globalLinks, startKey, targetKey);
+  if (!path) {
+    state.planResult = { reachable: false };
+    const sName = analysis.globalNodes.get(startKey)?.name || startKey;
+    const tName = analysis.globalNodes.get(targetKey)?.name || targetKey;
+    sumBox.innerHTML = `<div class="plan-banner err">
+      <strong>No lineage path found</strong> from <code>${esc(sName)}</code> to <code>${esc(tName)}</code>.<br>
+      Switch to <strong>New external table</strong> or choose a bridge table that already flows into <code>${esc(tName)}</code>.
+    </div>`;
+    hopsList.innerHTML = "";
+    renderER();
+    return;
+  }
+
+  const steps = [];
+  let virtualNode = null;
+
+  // If external table, determine which node executes the bridge join
+  if (isExternal) {
+    const bridgeNode = analysis.globalNodes.get(startKey);
+    const attachNodeKey = path.length > 1 ? path[1] : path[0];
+    const attachNode = analysis.globalNodes.get(attachNodeKey);
+    const attachSrcInfo = attachNode?.meta?.sources?.find(s => s.nodeKey === startKey);
+    const bridgeAlias = attachSrcInfo?.alias || bridgeNode.alias || bridgeNode.name.split(".").pop();
+    const extAlias = extTableName.split(".").pop().replace(/[^a-zA-Z0-9_]/g, "").slice(0, 4) || "ext";
+
+    virtualNode = {
+      key: "__planned_ext__",
+      name: extTableName,
+      joinKind: bridgeJoinKind,
+      leftCol: bridgeLeftCol,
+      rightCol: bridgeRightCol,
+      attachToNodeKey: attachNodeKey,
+      extAlias,
+      bridgeAlias
+    };
+  }
+
+  // Generate hop-by-hop guidance
+  const hopKeys = path.length === 1 ? path : path.slice(1);
+  let prevColRef = colName;
+
+  hopKeys.forEach((nKey, idx) => {
+    const node = analysis.globalNodes.get(nKey);
+    if (!node) return;
+    const prevKey = path[idx]; // upstream node in path
+    const prevNode = analysis.globalNodes.get(prevKey);
+    const srcMeta = node.meta.sources.find(s => s.nodeKey === prevKey);
+    const aliasPrefix = srcMeta && srcMeta.alias && srcMeta.alias !== srcMeta.name ? `${srcMeta.alias}.` : "";
+
+    const warnings = [];
+    const lines = [];
+
+    // External join addition on first hop
+    if (idx === 0 && virtualNode && virtualNode.attachToNodeKey === nKey) {
+      lines.push(`-- 1. Connect external table\n${virtualNode.joinKind} \`${virtualNode.name}\` ${virtualNode.extAlias}\n  ON ${virtualNode.bridgeAlias}.${virtualNode.leftCol} = ${virtualNode.extAlias}.${virtualNode.rightCol}`);
+      if (virtualNode.joinKind === "LEFT JOIN") {
+        warnings.push(`LEFT JOIN preserves all rows from ${prevNode.name}; unmatched rows will produce NULL for ${colName}.`);
+      }
+    }
+
+    const colExprRef = (idx === 0 && virtualNode) ? `${virtualNode.extAlias}.${colName}` : `${aliasPrefix}${prevColRef}`;
+
+    // Check UNION ALL alignment
+    if (node.meta.hasUnion && node.meta.unionLegs.length > 1) {
+      warnings.push(`UNION stage (${node.meta.unionLegs.length} branches): every SELECT leg must emit ${colName} in the same position and data type.`);
+      const legSnippets = node.meta.unionLegs.map((leg, lIdx) => {
+        const hasSource = leg.sources.includes(prevKey);
+        return hasSource
+          ? `  -- Leg ${lIdx + 1} (has source): add \`${colExprRef}\` to SELECT`
+          : `  -- Leg ${lIdx + 1} (other branch): add \`CAST(NULL AS STRING) AS ${colName}\` to SELECT`;
+      });
+      lines.push(`-- Align all UNION legs in ${node.name}:\n${legSnippets.join("\n")}`);
+    } else if (node.meta.hasGroupBy || node.meta.hasAggregates) {
+      const effectiveMode = aggMode === "auto"
+        ? (prevNode && prevNode.meta && prevNode.meta.hasUnion ? "ANY_VALUE" : "passthrough")
+        : aggMode;
+
+      if (effectiveMode === "passthrough") {
+        warnings.push(`Grouped stage: adding ${colExprRef} to GROUP BY may split rows if values vary within a group.`);
+        lines.push(`-- In ${node.name} SELECT:\n  ${colExprRef}${aliasPrefix ? "" : ""},\n-- In ${node.name} GROUP BY:\n  ${colExprRef}`);
+      } else {
+        warnings.push(`Grouped stage: wrapped in ${effectiveMode}() to preserve current aggregation grain.`);
+        lines.push(`-- In ${node.name} SELECT:\n  ${effectiveMode}(${colExprRef}) AS ${colName}`);
+      }
+    } else {
+      lines.push(`-- In ${node.name} SELECT:\n  ${colExprRef}`);
+    }
+
+    steps.push({
+      nodeKey: nKey,
+      nodeName: node.name,
+      nodeType: node.type,
+      warnings,
+      sqlSnippet: lines.join("\n\n")
+    });
+  });
+
+  const pathLabels = (virtualNode ? [virtualNode.name, ...path.map(k => analysis.globalNodes.get(k)?.name || k)] : path.map(k => analysis.globalNodes.get(k)?.name || k));
+  const fullPatchText = steps.map((s, i) => `/* Hop ${i + 1}: ${s.nodeName} */\n${s.sqlSnippet}`).join("\n\n");
+
+  state.planResult = {
+    reachable: true,
+    colName,
+    pathKeys: path,
+    virtualNode,
+    steps,
+    fullPatchText
+  };
+
+  sumBox.innerHTML = `<div class="plan-banner ok">
+    <strong>Path ready (${steps.length} ${steps.length === 1 ? "stage" : "stages"} to update)</strong><br>
+    ${pathLabels.map(l => `<code>${esc(l)}</code>`).join(" → ")}
+  </div>`;
+
+  hopsList.innerHTML = steps.map((st, idx) => `
+    <div class="hop-item">
+      <div class="hop-head">
+        <span>${esc(st.nodeName)}</span>
+        <span class="hop-num">Stage ${idx + 1} · ${esc(st.nodeType.toUpperCase())}</span>
+      </div>
+      ${st.warnings.map(w => `<div class="hop-warn">Note: ${esc(w)}</div>`).join("")}
+      <pre class="code-patch">${esc(st.sqlSnippet)}</pre>
+    </div>
+  `).join("");
+
+  renderER();
+}
+
+// ---------- Execution Steps Renderer (Clean Full-Width Table) ----------
+function renderSteps(stages) {
+  const el = document.getElementById("pipeline");
+  document.getElementById("stepsMeta").textContent = `${stages.length} ${stages.length === 1 ? "stage" : "stages"}`;
+  if (!stages.length) {
+    el.innerHTML = `<div class="empty-state">Enter a SQL script to view the step-by-step execution breakdown.</div>`;
+    return;
+  }
+
+  el.innerHTML = stages.map((st, idx) => `
+    <article class="stage-card">
+      <div class="stage-top">
+        <div class="stage-heading">
+          <span class="stage-idx">0${idx + 1}</span>
+          <span>${esc(st.title.replace(/^Step \d+:\s*/, ""))}</span>
+        </div>
+        <span class="stage-kind">${esc(st.kind)}</span>
+      </div>
+      <div class="stage-summary">${esc(st.summary)}</div>
+      ${st.rows.length ? `
+        <table class="clause-table">
+          <tbody>
+            ${st.rows.map(r => `<tr><th>${esc(r.label)}</th><td>${esc(r.value)}</td></tr>`).join("")}
+          </tbody>
+        </table>
+      ` : ""}
+    </article>
+  `).join("");
+}
+
+// ---------- Syntax Highlighting & Editor Sync ----------
 const HL_KEYWORDS = new Set([
   "select","from","where","group","by","order","having","join","inner","left",
   "right","full","outer","cross","natural","on","as","and","or","not","in","like",
   "between","is","null","distinct","limit","union","all","case","when","then","else",
-  "end","asc","desc","using","with","over","partition","top","into","create","table",
-  "temp","temporary","function","returns","replace","qualify","window","tablesample",
-  "pivot","unpivot","cluster","recursive","except","intersect","offset","value",
-  "values","each","hash","sample","tumble","hop","session","unnest","interval","day",
-  "month","year","hour","minute","second"
+  "end","asc","desc","using","with","over","partition","top","into","create","table","view",
+  "temp","temporary","function","returns","replace","qualify","window","if","exists",
+  "tablesample","struct","pivot","unpivot","cluster","recursive","except",
+  "intersect","offset","value","values","each","hash","sample","unnest","interval","day"
 ]);
-
-const HL_TYPES = new Set([
-  "string","numeric","int","integer","bigint","float","float64","double","boolean",
-  "bool","date","datetime","timestamp","time","bytes","json","array","struct","true","false"
-]);
-
-const HL_FUNCS = new Set([
-  "count","sum","avg","min","max","countif","group_concat","string_agg","array_agg",
-  "approx_count_distinct","approx_quantiles","approx_top_count","any_value","bit_and",
-  "bit_or","bit_xor","logical_and","logical_or","stddev","stddev_samp","stddev_pop",
-  "variance","var_samp","var_pop","corr","covar_pop","covar_samp","array_length",
-  "json_value","lag","lead","dense_rank","rank","row_number","round","cast","date_sub",
-  "date_add","current_date","current_timestamp","concat","coalesce","length","substr",
-  "substring","trim","lower","upper","ifnull","nvl"
-]);
+const HL_TYPES = new Set(["string","numeric","int","integer","bigint","float","float64","boolean","bool","date","datetime","timestamp","json","array","struct","true","false"]);
+const HL_FUNCS = new Set(["count","sum","avg","min","max","countif","array_agg","any_value","json_value","lag","lead","dense_rank","rank","row_number","round","cast","date_sub","current_date","coalesce"]);
 
 function highlightSQL(sql) {
   if (!sql) return "";
-  const tokenRegex = /(\/\*[\s\S]*?\*\/|--[^\n]*|#[^\n]*)|(`[^`]*`|"[^"]*")|('(?:[^'\\]|\\.|'')*')|\b(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\b|(>=|<=|<>|!=|=|>|<|\+|-|\/|%|\|\|)|([(),.;])|\b([a-zA-Z_][a-zA-Z0-9_]*)\b|([^\s\a-zA-Z0-9_]+|\s+)/g;
-
-  let html = "";
-  let match;
-
-  while ((match = tokenRegex.exec(sql)) !== null) {
-    const [full, comment, ident, str, num, op, punc, word, misc] = match;
-
-    if (comment) {
-      html += `<span class="sql-hl-comment">${esc(comment)}</span>`;
-    } else if (ident) {
-      html += `<span class="sql-hl-ident">${esc(ident)}</span>`;
-    } else if (str) {
-      html += `<span class="sql-hl-str">${esc(str)}</span>`;
-    } else if (num) {
-      html += `<span class="sql-hl-num">${esc(num)}</span>`;
-    } else if (op) {
-      html += `<span class="sql-hl-op">${esc(op)}</span>`;
-    } else if (punc) {
-      html += `<span class="sql-hl-punc">${esc(punc)}</span>`;
-    } else if (word) {
-      const lower = word.toLowerCase();
-      const rest = sql.slice(match.index + word.length);
-      const isNextParen = /^\s*\(/.test(rest);
-
-      if (HL_KEYWORDS.has(lower)) {
-        html += `<span class="sql-hl-kw">${esc(word)}</span>`;
-      } else if (HL_TYPES.has(lower)) {
-        html += `<span class="sql-hl-type">${esc(word)}</span>`;
-      } else if (HL_FUNCS.has(lower) || isNextParen) {
-        html += `<span class="sql-hl-func">${esc(word)}</span>`;
-      } else {
-        html += `<span class="sql-hl-word">${esc(word)}</span>`;
-      }
-    } else if (misc) {
-      html += esc(misc);
-    } else {
-      html += esc(full);
-    }
+  const re = /(\/\*[\s\S]*?\*\/|--[^\n]*|#[^\n]*)|(`[^`]*`|"[^"]*")|('(?:[^'\\]|\\.|'')*')|\b(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\b|(>=|<=|<>|!=|=|>|<|\+|-|\/|%|\|\|)|([(),.;])|\b([a-zA-Z_][a-zA-Z0-9_]*)\b|([^\sa-zA-Z0-9_]+|\s+)/g;
+  let html = "", m;
+  while ((m = re.exec(sql)) !== null) {
+    const [full, comment, ident, str, num, op, punc, word, misc] = m;
+    if (comment) html += `<span class="sql-hl-comment">${esc(comment)}</span>`;
+    else if (ident) html += `<span class="sql-hl-ident">${esc(ident)}</span>`;
+    else if (str) html += `<span class="sql-hl-str">${esc(str)}</span>`;
+    else if (num) html += `<span class="sql-hl-num">${esc(num)}</span>`;
+    else if (op) html += `<span class="sql-hl-op">${esc(op)}</span>`;
+    else if (punc) html += `<span class="sql-hl-punc">${esc(punc)}</span>`;
+    else if (word) {
+      const low = word.toLowerCase();
+      if (HL_KEYWORDS.has(low)) html += `<span class="sql-hl-kw">${esc(word)}</span>`;
+      else if (HL_TYPES.has(low)) html += `<span class="sql-hl-type">${esc(word)}</span>`;
+      else if (HL_FUNCS.has(low) || /^\s*\(/.test(sql.slice(m.index + word.length))) html += `<span class="sql-hl-func">${esc(word)}</span>`;
+      else html += `<span class="sql-hl-word">${esc(word)}</span>`;
+    } else html += esc(misc || full);
   }
-
-  if (sql.endsWith("\n")) {
-    html += "<br>";
-  }
-
+  if (sql.endsWith("\n")) html += "<br>";
   return html;
 }
 
-function updateEditorHighlight(taId, bdId) {
-  const ta = document.getElementById(taId);
-  const bd = document.getElementById(bdId);
-  if (!ta || !bd) return;
-  const codeEl = bd.querySelector("code");
-  if (codeEl) {
-    codeEl.innerHTML = highlightSQL(ta.value);
-  }
+function syncEditor() {
+  const ta = document.getElementById("sql");
+  const bd = document.getElementById("sqlBackdrop");
+  const gutter = document.getElementById("lineGutter");
+  const val = ta.value;
+  bd.querySelector("code").innerHTML = highlightSQL(val);
   bd.scrollTop = ta.scrollTop;
   bd.scrollLeft = ta.scrollLeft;
-}
 
-function setupEditorEvents(taId, bdId, syncWithId, syncWithBdId) {
-  const ta = document.getElementById(taId);
-  const bd = document.getElementById(bdId);
-  if (!ta || !bd) return;
-
-  ta.addEventListener("input", () => {
-    updateEditorHighlight(taId, bdId);
-    if (syncWithId && syncWithBdId) {
-      const otherTa = document.getElementById(syncWithId);
-      if (otherTa) {
-        otherTa.value = ta.value;
-        updateEditorHighlight(syncWithId, syncWithBdId);
-      }
-    }
-  });
-
-  ta.addEventListener("scroll", () => {
-    bd.scrollTop = ta.scrollTop;
-    bd.scrollLeft = ta.scrollLeft;
-  });
-
-  ta.addEventListener("keydown", (e) => {
-    if (e.key === "Tab") {
-      e.preventDefault();
-      const start = ta.selectionStart;
-      const end = ta.selectionEnd;
-      ta.value = ta.value.substring(0, start) + "  " + ta.value.substring(end);
-      ta.selectionStart = ta.selectionEnd = start + 2;
-      updateEditorHighlight(taId, bdId);
-      if (syncWithId && syncWithBdId) {
-        const otherTa = document.getElementById(syncWithId);
-        if (otherTa) {
-          otherTa.value = ta.value;
-          updateEditorHighlight(syncWithId, syncWithBdId);
-        }
-      }
-      ta.dispatchEvent(new Event("input"));
-    }
-  });
+  const lines = val ? val.split("\n").length : 1;
+  document.getElementById("sqlMeta").textContent = `${lines} lines`;
+  let gHtml = "";
+  for (let i = 1; i <= lines; i++) gHtml += i + "\n";
+  gutter.textContent = gHtml;
+  gutter.scrollTop = ta.scrollTop;
 }
 
 function run() {
-  updateEditorHighlight("sql", "sqlBackdrop");
-  updateEditorHighlight("sqlFs", "sqlFsBackdrop");
+  syncEditor();
   const sql = document.getElementById("sql").value.trim();
   if (!sql) {
-    document.getElementById("pipeline").innerHTML = `<div class="empty-state">Enter a SQL script and run visualize.</div>`;
-    document.getElementById("erDiagram").innerHTML = `<div class="er-empty">Relationships will appear here.</div>`;
-    syncPipelineFs();
+    state.analysis = null;
+    state.planResult = null;
+    populatePlannerSelectors();
+    renderER();
+    renderSteps([]);
+    runColumnPlanner();
     return;
   }
-  try {
-    const { stages, scopes } = analyze(sql);
-    window.__erScopes = scopes;
-    window.__erActiveScope = 0;
-    render(stages);
-    renderERBoth();
-  } catch (e) {
-    document.getElementById("pipeline").innerHTML = `<div class="error">⚠ Parsing error:\n${esc(e.message)}</div>`;
-    syncPipelineFs();
+  state.analysis = analyze(sql);
+  populatePlannerSelectors();
+  renderSteps(state.analysis.stages);
+  runColumnPlanner();
+}
+
+// ---------- UI Sync & Controls ----------
+function syncDrawerUI() {
+  const drawer = document.getElementById("studioDrawer");
+  const inspBody = document.getElementById("inspectorBody");
+  const planBody = document.getElementById("plannerBody");
+  const tabInsp = document.getElementById("tabInspectorBtn");
+  const tabPlan = document.getElementById("tabPlannerBtn");
+  const openPlanBtn = document.getElementById("openPlannerBtn");
+
+  drawer.classList.toggle("closed", !state.drawerOpen);
+  tabInsp.classList.toggle("active", state.drawerTab === "inspector");
+  tabPlan.classList.toggle("active", state.drawerTab === "planner");
+  inspBody.classList.toggle("hidden", state.drawerTab !== "inspector");
+  planBody.classList.toggle("hidden", state.drawerTab !== "planner");
+  if (openPlanBtn) {
+    openPlanBtn.classList.toggle("active", state.drawerOpen && state.drawerTab === "planner");
   }
 }
 
-function renderERBoth() {
-  if (!window.__erScopes) return;
-  renderER(window.__erScopes, "erDiagram", window.__erActiveScope || 0);
-  if (window.__erFullscreen) renderER(window.__erScopes, "erDiagramFs", window.__erActiveScope || 0);
+function syncSourceModeUI() {
+  const isExt = state.sourceMode === "external";
+  document.getElementById("srcModeExistingBtn").classList.toggle("active", !isExt);
+  document.getElementById("srcModeExternalBtn").classList.toggle("active", isExt);
+  document.getElementById("srcExistingFields").classList.toggle("hidden", isExt);
+  document.getElementById("srcExternalFields").classList.toggle("hidden", !isExt);
 }
 
-// Event Listeners
-
-// View Pane Toggles: "SQL Query", "Visual", "Breakdown"
-const leftPanel = document.getElementById("leftPanel");
-const centerPanel = document.getElementById("centerPanel");
-const rightPanel = document.getElementById("rightPanel");
-
-const toggleSqlBtn = document.getElementById("toggleSqlBtn");
-const toggleVisualBtn = document.getElementById("toggleVisualBtn");
-const toggleBreakdownBtn = document.getElementById("toggleBreakdownBtn");
-
-function updatePanelLayout() {
-  const showSql = toggleSqlBtn ? toggleSqlBtn.classList.contains("active") : true;
-  const showVisual = toggleVisualBtn ? toggleVisualBtn.classList.contains("active") : true;
-  const showBreakdown = toggleBreakdownBtn ? toggleBreakdownBtn.classList.contains("active") : true;
-
-  if (leftPanel) leftPanel.classList.toggle("hidden", !showSql);
-  if (centerPanel) centerPanel.classList.toggle("hidden", !showVisual);
-  if (rightPanel) rightPanel.classList.toggle("hidden", !showBreakdown);
-
-  // Dynamic layout adjustment if Visual canvas is hidden
-  if (!showVisual) {
-    if (leftPanel) leftPanel.style.flex = showSql ? "1 1 0%" : "";
-    if (rightPanel) rightPanel.style.flex = showBreakdown ? "1 1 0%" : "";
-  } else {
-    if (leftPanel) leftPanel.style.flex = showSql && showBreakdown ? "0 0 330px" : showSql ? "0 0 380px" : "";
-    if (rightPanel) rightPanel.style.flex = showSql && showBreakdown ? "0 0 310px" : showBreakdown ? "0 0 360px" : "";
-  }
+function applyZoom(z) {
+  state.zoom = Math.max(0.4, Math.min(2.2, z));
+  const svg = document.querySelector("#erDiagram svg");
+  if (svg) svg.style.transform = `scale(${state.zoom})`;
+  document.getElementById("zoomVal").textContent = Math.round(state.zoom * 100) + "%";
 }
 
-[toggleSqlBtn, toggleVisualBtn, toggleBreakdownBtn].forEach(btn => {
-  if (btn) {
-    btn.addEventListener("click", () => {
-      btn.classList.toggle("active");
-      updatePanelLayout();
-    });
-  }
+function fitToViewport() {
+  const er = document.getElementById("erDiagram");
+  const svg = er.querySelector("svg");
+  if (!svg) return;
+  const w = parseFloat(svg.getAttribute("width")) || 800;
+  const h = parseFloat(svg.getAttribute("height")) || 600;
+  const scaleX = (er.clientWidth - 40) / w;
+  const scaleY = (er.clientHeight - 40) / h;
+  applyZoom(Math.min(1.1, Math.max(0.45, Math.min(scaleX, scaleY))));
+  er.scrollLeft = 0;
+  er.scrollTop = 0;
+}
+
+// Top navigation
+document.getElementById("navVisualBtn").addEventListener("click", () => {
+  document.getElementById("navVisualBtn").classList.add("active");
+  document.getElementById("navStepsBtn").classList.remove("active");
+  document.getElementById("visualPanel").classList.remove("hidden");
+  document.getElementById("stepsPanel").classList.add("hidden");
+});
+document.getElementById("navStepsBtn").addEventListener("click", () => {
+  document.getElementById("navStepsBtn").classList.add("active");
+  document.getElementById("navVisualBtn").classList.remove("active");
+  document.getElementById("stepsPanel").classList.remove("hidden");
+  document.getElementById("visualPanel").classList.add("hidden");
+});
+
+// SQL Editor toggle & resize
+document.getElementById("toggleSqlBtn").addEventListener("click", (e) => {
+  const pane = document.getElementById("sqlPane");
+  const resizer = document.getElementById("paneResizer");
+  const collapsed = pane.classList.toggle("collapsed");
+  resizer.classList.toggle("hidden", collapsed);
+  e.currentTarget.classList.toggle("active", !collapsed);
+});
+
+(function setupResizer() {
+  const resizer = document.getElementById("paneResizer");
+  const pane = document.getElementById("sqlPane");
+  let dragging = false;
+  resizer.addEventListener("mousedown", () => { dragging = true; resizer.classList.add("dragging"); });
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    const pct = Math.min(62, Math.max(20, (e.clientX / window.innerWidth) * 100));
+    pane.style.width = pct + "%";
+  });
+  window.addEventListener("mouseup", () => {
+    if (dragging) { dragging = false; resizer.classList.remove("dragging"); }
+  });
+})();
+
+// Clear & Parse
+document.getElementById("clearBtn").addEventListener("click", () => {
+  document.getElementById("sql").value = "";
+  state.selectedNodeKey = null;
+  state.tracedCol = null;
+  run();
+});
+document.getElementById("runBtn").addEventListener("click", run);
+
+// Density toggles
+document.querySelectorAll("[data-density]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-density]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.density = btn.getAttribute("data-density");
+    renderER();
+  });
 });
 
 // Zoom controls
-let currentZoom = 1.0;
-function applyZoom(zoom) {
-  currentZoom = Math.max(0.4, Math.min(2.5, zoom));
-  const el = document.getElementById("erDiagram");
-  if (el) {
-    const svg = el.querySelector("svg");
-    if (svg) {
-      svg.style.transform = `scale(${currentZoom})`;
-      svg.style.transformOrigin = "top left";
-    }
+document.getElementById("zoomInBtn").addEventListener("click", () => applyZoom(state.zoom + 0.15));
+document.getElementById("zoomOutBtn").addEventListener("click", () => applyZoom(state.zoom - 0.15));
+document.getElementById("zoomFitBtn").addEventListener("click", fitToViewport);
+
+// Drawer tabs
+document.getElementById("openPlannerBtn").addEventListener("click", () => {
+  if (state.drawerOpen && state.drawerTab === "planner") {
+    state.drawerOpen = false;
+  } else {
+    state.drawerOpen = true;
+    state.drawerTab = "planner";
   }
-  const txt = document.getElementById("zoomVal");
-  if (txt) txt.textContent = Math.round(currentZoom * 100) + "%";
-}
+  syncDrawerUI();
+});
+document.getElementById("tabInspectorBtn").addEventListener("click", () => {
+  state.drawerTab = "inspector";
+  syncDrawerUI();
+});
+document.getElementById("tabPlannerBtn").addEventListener("click", () => {
+  state.drawerTab = "planner";
+  syncDrawerUI();
+});
+document.getElementById("closeDrawerBtn").addEventListener("click", () => {
+  state.drawerOpen = false;
+  syncDrawerUI();
+});
 
-const zoomInBtn = document.getElementById("zoomInBtn");
-if (zoomInBtn) zoomInBtn.addEventListener("click", () => applyZoom(currentZoom + 0.15));
-const zoomOutBtn = document.getElementById("zoomOutBtn");
-if (zoomOutBtn) zoomOutBtn.addEventListener("click", () => applyZoom(currentZoom - 0.15));
-const zoomResetBtn = document.getElementById("zoomResetBtn");
-if (zoomResetBtn) zoomResetBtn.addEventListener("click", () => applyZoom(1.0));
-
-// Fullscreen handlers
-const queryFsOverlay = document.getElementById("queryFullscreenOverlay");
-const sqlInput = document.getElementById("sql");
-const sqlFsInput = document.getElementById("sqlFs");
-
-function openQueryFullscreen() {
-  window.__queryFullscreen = true;
-  if (sqlFsInput && sqlInput) sqlFsInput.value = sqlInput.value;
-  updateEditorHighlight("sqlFs", "sqlFsBackdrop");
-  if (queryFsOverlay) queryFsOverlay.classList.add("open");
-  if (sqlFsInput) sqlFsInput.focus();
-}
-function closeQueryFullscreen() {
-  window.__queryFullscreen = false;
-  if (queryFsOverlay) queryFsOverlay.classList.remove("open");
-}
-
-const queryFsBtn = document.getElementById("queryFullscreenBtn");
-if (queryFsBtn) queryFsBtn.addEventListener("click", openQueryFullscreen);
-const queryFsExit = document.getElementById("queryFullscreenExit");
-if (queryFsExit) queryFsExit.addEventListener("click", closeQueryFullscreen);
-
-if (sqlFsInput && sqlInput) {
-  sqlFsInput.addEventListener("keydown", e => {
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run(); }
+// Planner listeners
+document.getElementById("srcModeExistingBtn").addEventListener("click", () => {
+  state.sourceMode = "existing"; syncSourceModeUI(); runColumnPlanner();
+});
+document.getElementById("srcModeExternalBtn").addEventListener("click", () => {
+  state.sourceMode = "external"; syncSourceModeUI(); runColumnPlanner();
+});
+["planTargetSelect", "planNewColInput", "planAggSelect", "planSourceSelect", "planExtTableInput", "planBridgeSelect", "planJoinKindSelect", "planBridgeLeftCol", "planBridgeRightCol"]
+  .forEach(id => {
+    const el = document.getElementById(id);
+    el.addEventListener("input", runColumnPlanner);
+    el.addEventListener("change", runColumnPlanner);
   });
-}
 
-const breakdownFsOverlay = document.getElementById("breakdownFullscreenOverlay");
-function openBreakdownFullscreen() {
-  window.__breakdownFullscreen = true;
-  syncPipelineFs();
-  if (breakdownFsOverlay) breakdownFsOverlay.classList.add("open");
-}
-function closeBreakdownFullscreen() {
-  window.__breakdownFullscreen = false;
-  if (breakdownFsOverlay) breakdownFsOverlay.classList.remove("open");
-}
+document.getElementById("copyPatchBtn").addEventListener("click", () => {
+  if (!state.planResult || !state.planResult.fullPatchText) return;
+  navigator.clipboard?.writeText(state.planResult.fullPatchText).then(() => {
+    const btn = document.getElementById("copyPatchBtn");
+    btn.textContent = "Copied";
+    setTimeout(() => { btn.textContent = "Copy SQL Patch"; }, 1400);
+  });
+});
 
-const breakdownFsBtn = document.getElementById("breakdownFullscreenBtn");
-if (breakdownFsBtn) breakdownFsBtn.addEventListener("click", openBreakdownFullscreen);
-const breakdownFsExit = document.getElementById("breakdownFullscreenExit");
-if (breakdownFsExit) breakdownFsExit.addEventListener("click", closeBreakdownFullscreen);
-
-function openERFullscreen() {
-  if (!window.__erScopes) return;
-  window.__erFullscreen = true;
-  renderERBoth();
-  const ov = document.getElementById("erFullscreenOverlay");
-  if (ov) ov.classList.add("open");
-}
-function closeERFullscreen() {
-  window.__erFullscreen = false;
-  const ov = document.getElementById("erFullscreenOverlay");
-  if (ov) ov.classList.remove("open");
-}
-const erFsBtn = document.getElementById("erFullscreen");
-if (erFsBtn) erFsBtn.addEventListener("click", openERFullscreen);
-const erFsExit = document.getElementById("erFullscreenExit");
-if (erFsExit) erFsExit.addEventListener("click", closeERFullscreen);
-
-document.addEventListener("keydown", e => {
-  if (e.key === "Escape") {
-    if (window.__erFullscreen) closeERFullscreen();
-    if (window.__queryFullscreen) closeQueryFullscreen();
-    if (window.__breakdownFullscreen) closeBreakdownFullscreen();
+// SQL Editor events
+const sqlEl = document.getElementById("sql");
+let sqlTimer = null;
+sqlEl.addEventListener("input", () => {
+  syncEditor();
+  clearTimeout(sqlTimer);
+  sqlTimer = setTimeout(run, 320);
+});
+sqlEl.addEventListener("scroll", () => {
+  document.getElementById("sqlBackdrop").scrollTop = sqlEl.scrollTop;
+  document.getElementById("sqlBackdrop").scrollLeft = sqlEl.scrollLeft;
+  document.getElementById("lineGutter").scrollTop = sqlEl.scrollTop;
+});
+sqlEl.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run(); }
+  if (e.key === "Tab") {
+    e.preventDefault();
+    const s = sqlEl.selectionStart, end = sqlEl.selectionEnd;
+    sqlEl.value = sqlEl.value.slice(0, s) + "  " + sqlEl.value.slice(end);
+    sqlEl.selectionStart = sqlEl.selectionEnd = s + 2;
+    sqlEl.dispatchEvent(new Event("input"));
   }
 });
 
-document.getElementById("clearBtn").onclick = () => {
-  document.getElementById("sql").value = "";
-  if (sqlFsInput) sqlFsInput.value = "";
-  updateEditorHighlight("sql", "sqlBackdrop");
-  updateEditorHighlight("sqlFs", "sqlFsBackdrop");
-  document.getElementById("pipeline").innerHTML = `<div class="empty-state">Enter a query to visualize execution stages.</div>`;
-  syncPipelineFs();
-  document.getElementById("erDiagram").innerHTML = `<div class="er-empty">Relationships will appear here.</div>`;
-};
-
-document.getElementById("sql").addEventListener("keydown", e => {
-  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run(); }
-});
-
-let __sqlTimer = null;
-setupEditorEvents("sql", "sqlBackdrop", "sqlFs", "sqlFsBackdrop");
-setupEditorEvents("sqlFs", "sqlFsBackdrop", "sql", "sqlBackdrop");
-
-document.getElementById("sql").addEventListener("input", () => {
-  clearTimeout(__sqlTimer);
-  __sqlTimer = setTimeout(run, 350);
-});
-
-// Canvas Click & Drag Panning Logic
-function setupCanvasPan(target) {
-  const el = typeof target === "string" ? document.getElementById(target) : target;
-  if (!el) return;
-
-  let isPanning = false;
-  let startX = 0, startY = 0;
-  let startScrollLeft = 0, startScrollTop = 0;
-  let hasMoved = false;
-
+// Canvas Pan
+(function setupCanvasPan() {
+  const el = document.getElementById("erDiagram");
+  let panning = false, sx = 0, sy = 0, sl = 0, st = 0, moved = false;
   el.addEventListener("mousedown", (e) => {
     if (e.button !== 0) return;
-    if (e.target.closest(".er-tab") || e.target.closest("button") || e.target.closest(".er-inspector")) return;
-
-    isPanning = true;
-    hasMoved = false;
-    startX = e.clientX;
-    startY = e.clientY;
-    startScrollLeft = el.scrollLeft;
-    startScrollTop = el.scrollTop;
+    if (e.target.closest(".er-table") || e.target.closest(".er-col-row")) return;
+    panning = true; moved = false; sx = e.clientX; sy = e.clientY; sl = el.scrollLeft; st = el.scrollTop;
     el.classList.add("is-panning");
   });
-
   window.addEventListener("mousemove", (e) => {
-    if (!isPanning) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-    if (Math.hypot(dx, dy) > 4) {
-      hasMoved = true;
-    }
-    el.scrollLeft = startScrollLeft - dx;
-    el.scrollTop = startScrollTop - dy;
+    if (!panning) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (Math.hypot(dx, dy) > 4) moved = true;
+    el.scrollLeft = sl - dx; el.scrollTop = st - dy;
   });
-
   window.addEventListener("mouseup", () => {
-    if (isPanning) {
-      isPanning = false;
-      el.classList.remove("is-panning");
-      if (hasMoved) {
-        el.__wasDragged = true;
-        setTimeout(() => { el.__wasDragged = false; }, 60);
-      }
-    }
+    if (!panning) return;
+    panning = false; el.classList.remove("is-panning");
+    if (moved) { el.__wasDragged = true; setTimeout(() => { el.__wasDragged = false; }, 60); }
   });
-}
+})();
 
-setupCanvasPan("erDiagram");
-setupCanvasPan("erDiagramFs");
-
-// Run initial analysis
+syncDrawerUI();
+syncSourceModeUI();
 run();
 </script>
 </body>
