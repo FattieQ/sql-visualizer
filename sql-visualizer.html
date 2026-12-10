@@ -1105,7 +1105,7 @@ const KEYWORDS = new Set([
   "temp","temporary","function","returns","replace","qualify","window","if","exists",
   "tablesample","struct","pivot","unpivot","cluster","recursive","except",
   "intersect","offset","value","values","each","hash","sample","tumble","hop","session","unnest",
-  "interval","day","month","year","hour","minute","second","date","true","false"
+  "interval","day","month","year","hour","minute","second","date","true","false","lateral","natural"
 ]);
 
 const AGGREGATES = new Set([
@@ -1241,8 +1241,74 @@ function detectJoinKind(jc) {
 function isIdentToken(tk) {
   if (!tk) return false;
   if (tk.type === "word" && !isKeyword(tk.v)) return true;
-  if (tk.v && tk.v.startsWith("`")) return true;
+  if (tk.v && (tk.v.startsWith("`") || tk.v.startsWith('"'))) return true;
   return false;
+}
+
+function stripIdentQuotes(s) {
+  if (!s) return s;
+  let out = stripTicks(s);
+  if (out.length >= 2 && out.startsWith('"') && out.endsWith('"')) {
+    out = out.slice(1, -1);
+  }
+  return out;
+}
+
+function unwrapOuterParens(toks) {
+  let cur = toks || [];
+  while (cur.length >= 2 && cur[0].v === "(" && cur[cur.length - 1].v === ")") {
+    let depth = 0;
+    let matchesEnd = true;
+    for (let i = 0; i < cur.length; i++) {
+      if (cur[i].v === "(") depth++;
+      else if (cur[i].v === ")") {
+        depth--;
+        if (depth === 0 && i < cur.length - 1) {
+          matchesEnd = false;
+          break;
+        }
+      }
+    }
+    if (matchesEnd && depth === 0) {
+      cur = cur.slice(1, -1);
+    } else {
+      break;
+    }
+  }
+  return cur;
+}
+
+function isQueryTokens(toks) {
+  const cur = unwrapOuterParens(toks);
+  if (!cur || !cur.length) return false;
+  const first = cur[0].type === "word" ? cur[0].v.toLowerCase() : "";
+  if (first === "select" || first === "with" || first === "values") return true;
+  if (cur[0].v === "(") {
+    for (let i = 0; i < cur.length && i < 6; i++) {
+      if (cur[i].type === "word") {
+        const w = cur[i].v.toLowerCase();
+        if (w === "select" || w === "with") return true;
+      }
+    }
+  }
+  return false;
+}
+
+const STOP_ALIAS_WORDS = new Set([
+  "on","using","where","join","left","right","inner","full","cross","outer","natural",
+  "group","order","limit","union","intersect","except","having","qualify","window","offset"
+]);
+
+function extractAliasAfter(toks, pos) {
+  const next1 = toks[pos + 1];
+  const next2 = toks[pos + 2];
+  if (next1 && next1.type === "word" && next1.v.toLowerCase() === "as" && isIdentToken(next2)) {
+    return stripIdentQuotes(next2.v);
+  }
+  if (next1 && isIdentToken(next1) && !STOP_ALIAS_WORDS.has(next1.v.toLowerCase())) {
+    return stripIdentQuotes(next1.v);
+  }
+  return null;
 }
 
 function extractFirstTable(toks) {
@@ -1258,21 +1324,43 @@ function extractFirstTable(toks) {
       }
       name = toText(exprToks);
       if (toks[k] && toks[k].type === "word" && toks[k].v.toLowerCase() === "as") k++;
-      if (toks[k] && isIdentToken(toks[k])) alias = stripTicks(toks[k].v);
+      if (toks[k] && isIdentToken(toks[k])) alias = stripIdentQuotes(toks[k].v);
       return { name, alias: alias || name, isUnnest: true };
     }
-    if ((tk.type === "word" && !isKeyword(tk.v)) || tk.v.startsWith("`")) {
-      name = stripTicks(tk.v);
-      while (j + 2 < toks.length && toks[j+1].v === "." && ((toks[j+2].type === "word" && !isKeyword(toks[j+2].v)) || toks[j+2].v.startsWith("`"))) {
-        name += "." + stripTicks(toks[j+2].v);
+    if (tk.v === "(") {
+      let depth = 0, closeIdx = j;
+      while (closeIdx < toks.length) {
+        if (toks[closeIdx].v === "(") depth++;
+        else if (toks[closeIdx].v === ")") {
+          depth--;
+          if (depth === 0) break;
+        }
+        closeIdx++;
+      }
+      const innerToks = unwrapOuterParens(toks.slice(j, closeIdx + 1));
+      if (isQueryTokens(innerToks)) {
+        alias = extractAliasAfter(toks, closeIdx);
+        return {
+          name: alias || "subquery",
+          alias: alias || null,
+          isSubquery: true,
+          subqueryToks: innerToks
+        };
+      }
+      j = closeIdx;
+      continue;
+    }
+    if ((tk.type === "word" && !isKeyword(tk.v)) || tk.v.startsWith("`") || tk.v.startsWith('"')) {
+      name = stripIdentQuotes(tk.v);
+      while (
+        j + 2 < toks.length &&
+        toks[j + 1].v === "." &&
+        (toks[j + 2].type === "word" || toks[j + 2].v.startsWith("`") || toks[j + 2].v.startsWith('"'))
+      ) {
+        name += "." + stripIdentQuotes(toks[j + 2].v);
         j += 2;
       }
-      const next1 = toks[j+1], next2 = toks[j+2];
-      if (next1 && next1.type === "word" && next1.v.toLowerCase() === "as" && isIdentToken(next2)) {
-        alias = stripTicks(next2.v);
-      } else if (next1 && isIdentToken(next1) && !["on","using","where","join","left","right","inner","full","cross","outer","group","order","limit","union","having","qualify"].includes(next1.v.toLowerCase())) {
-        alias = stripTicks(next1.v);
-      }
+      alias = extractAliasAfter(toks, j);
       break;
     }
   }
@@ -1299,11 +1387,19 @@ function parseOnPairs(toks) {
 }
 
 function parseUsingCols(toks) {
-  const uIdx = toks.findIndex(t => t.type === "word" && t.v.toLowerCase() === "using");
+  let uIdx = -1, depth = 0;
+  for (let i = 0; i < toks.length; i++) {
+    if (toks[i].v === "(") depth++;
+    else if (toks[i].v === ")") depth--;
+    else if (depth === 0 && toks[i].type === "word" && toks[i].v.toLowerCase() === "using") {
+      uIdx = i;
+      break;
+    }
+  }
   if (uIdx < 0 || !toks[uIdx + 1] || toks[uIdx + 1].v !== "(") return [];
   const cols = [];
   for (let i = uIdx + 2; i < toks.length && toks[i].v !== ")"; i++) {
-    if (toks[i].v !== ",") cols.push(stripTicks(toks[i].v));
+    if (toks[i].v !== ",") cols.push(stripIdentQuotes(toks[i].v));
   }
   return cols;
 }
@@ -1311,12 +1407,12 @@ function parseUsingCols(toks) {
 function colOf(ref) {
   if (!ref) return "";
   const dot = ref.lastIndexOf(".");
-  return stripTicks(dot < 0 ? ref : ref.slice(dot + 1));
+  return stripIdentQuotes(dot < 0 ? ref : ref.slice(dot + 1));
 }
 function prefixOf(ref) {
   if (!ref) return "";
   const dot = ref.lastIndexOf(".");
-  return dot < 0 ? "" : stripTicks(ref.slice(0, dot)).toLowerCase();
+  return dot < 0 ? "" : stripIdentQuotes(ref.slice(0, dot)).toLowerCase();
 }
 
 function extractSourcesFromTokens(tokens) {
@@ -1335,7 +1431,15 @@ function extractSourcesFromTokens(tokens) {
   joinCs.forEach(jc => {
     const kind = detectJoinKind(jc);
     const tgt = extractFirstTable(jc.toks);
-    const onIdx = jc.toks.findIndex(t => t.v.toLowerCase() === "on");
+    let onIdx = -1, depth = 0;
+    for (let i = 0; i < jc.toks.length; i++) {
+      if (jc.toks[i].v === "(") depth++;
+      else if (jc.toks[i].v === ")") depth--;
+      else if (depth === 0 && jc.toks[i].type === "word" && jc.toks[i].v.toLowerCase() === "on") {
+        onIdx = i;
+        break;
+      }
+    }
     let onToks = onIdx >= 0 ? jc.toks.slice(onIdx + 1) : null;
     const usingCols = parseUsingCols(jc.toks);
     sources.push({ ...tgt, joinKind: kind, onToks, usingCols });
@@ -1345,34 +1449,34 @@ function extractSourcesFromTokens(tokens) {
 
 function parseStatementCTEs(tokens) {
   const ctes = [];
-  let mainToks = tokens;
-  if (tokens.length && tokens[0].type === "word" && tokens[0].v.toLowerCase() === "with") {
+  let mainToks = unwrapOuterParens(tokens);
+  if (mainToks.length && mainToks[0].type === "word" && mainToks[0].v.toLowerCase() === "with") {
     let idx = 1;
-    if (tokens[idx] && tokens[idx].type === "word" && tokens[idx].v.toLowerCase() === "recursive") idx++;
-    while (idx < tokens.length) {
-      if (tokens[idx].type === "word" && !isKeyword(tokens[idx].v)) {
-        const cteName = stripTicks(tokens[idx].v);
+    if (mainToks[idx] && mainToks[idx].type === "word" && mainToks[idx].v.toLowerCase() === "recursive") idx++;
+    while (idx < mainToks.length) {
+      if (mainToks[idx].type === "word" && !isKeyword(mainToks[idx].v)) {
+        const cteName = stripIdentQuotes(mainToks[idx].v);
         let asIdx = idx + 1;
-        if (tokens[asIdx] && tokens[asIdx].v === "(") {
+        if (mainToks[asIdx] && mainToks[asIdx].v === "(") {
           let depth = 0;
-          while (asIdx < tokens.length) {
-            if (tokens[asIdx].v === "(") depth++;
-            else if (tokens[asIdx].v === ")") { depth--; if (depth === 0) { asIdx++; break; } }
+          while (asIdx < mainToks.length) {
+            if (mainToks[asIdx].v === "(") depth++;
+            else if (mainToks[asIdx].v === ")") { depth--; if (depth === 0) { asIdx++; break; } }
             asIdx++;
           }
         }
-        if (tokens[asIdx] && tokens[asIdx].v.toLowerCase() === "as" && tokens[asIdx+1] && tokens[asIdx+1].v === "(") {
+        if (mainToks[asIdx] && mainToks[asIdx].v.toLowerCase() === "as" && mainToks[asIdx+1] && mainToks[asIdx+1].v === "(") {
           const bodyStart = asIdx + 2;
           let depth = 1, k = bodyStart;
-          while (k < tokens.length && depth > 0) {
-            if (tokens[k].v === "(") depth++;
-            else if (tokens[k].v === ")") depth--;
+          while (k < mainToks.length && depth > 0) {
+            if (mainToks[k].v === "(") depth++;
+            else if (mainToks[k].v === ")") depth--;
             k++;
           }
-          ctes.push({ name: cteName, toks: tokens.slice(bodyStart, k - 1) });
+          ctes.push({ name: cteName, toks: unwrapOuterParens(mainToks.slice(bodyStart, k - 1)) });
           idx = k;
-          if (tokens[idx] && tokens[idx].v === ",") { idx++; continue; }
-          else { mainToks = tokens.slice(idx); break; }
+          if (mainToks[idx] && mainToks[idx].v === ",") { idx++; continue; }
+          else { mainToks = unwrapOuterParens(mainToks.slice(idx)); break; }
         } else break;
       } else break;
     }
@@ -1389,6 +1493,31 @@ function extractSelectDetails(toks) {
   exprs.forEach(e => {
     const cleanE = e.filter((t, idx) => !(idx === 0 && t.type === "word" && t.v.toLowerCase() === "distinct"));
     if (!cleanE.length) return;
+
+    // Handle wildcard projections: * or alias.* (with optional EXCEPT(...))
+    const isBareStar = cleanE[0].v === "*";
+    const isPrefixStar = cleanE.length >= 3 && cleanE[1].v === "." && cleanE[2].v === "*";
+    if (isBareStar || isPrefixStar) {
+      const wildcardPrefix = isPrefixStar ? stripIdentQuotes(cleanE[0].v).toLowerCase() : "";
+      const exceptCols = new Set();
+      const exIdx = cleanE.findIndex(t => t.type === "word" && t.v.toLowerCase() === "except");
+      if (exIdx >= 0 && cleanE[exIdx + 1] && cleanE[exIdx + 1].v === "(") {
+        for (let i = exIdx + 2; i < cleanE.length && cleanE[i].v !== ")"; i++) {
+          if (cleanE[i].v !== ",") exceptCols.add(stripIdentQuotes(cleanE[i].v).toLowerCase());
+        }
+      }
+      cols.push({
+        name: "*",
+        isWildcard: true,
+        wildcardPrefix,
+        exceptCols,
+        role: "OUT",
+        expr: toText(cleanE),
+        refs: wildcardPrefix ? [{ prefix: wildcardPrefix, col: "*" }] : []
+      });
+      return;
+    }
+
     const txt = toText(cleanE);
     // Find top-level AS
     let depth = 0, asIdx = -1;
@@ -1400,11 +1529,18 @@ function extractSelectDetails(toks) {
     let outName = "";
     let exprToks = cleanE;
     if (asIdx >= 0 && cleanE[asIdx + 1]) {
-      outName = stripTicks(cleanE[asIdx + 1].v);
+      outName = stripIdentQuotes(cleanE[asIdx + 1].v);
       exprToks = cleanE.slice(0, asIdx);
+    } else if (
+      cleanE.length >= 2 &&
+      isIdentToken(cleanE[cleanE.length - 1]) &&
+      !["+", "-", "*", "/", "%", "=", ">", "<", ".", "(", ","].includes(cleanE[cleanE.length - 2].v)
+    ) {
+      outName = stripIdentQuotes(cleanE[cleanE.length - 1].v);
+      exprToks = cleanE.slice(0, -1);
     } else {
       const dot = txt.lastIndexOf(".");
-      if (dot >= 0 && !txt.includes("(")) outName = stripTicks(txt.slice(dot + 1));
+      if (dot >= 0 && !txt.includes("(")) outName = stripIdentQuotes(txt.slice(dot + 1));
       else if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(txt)) outName = txt;
       else outName = txt.slice(0, 24);
     }
@@ -1420,11 +1556,11 @@ function extractSelectDetails(toks) {
     const refs = [];
     for (let i = 0; i < exprToks.length; i++) {
       if (i + 2 < exprToks.length && exprToks[i+1].v === ".") {
-        refs.push({ prefix: stripTicks(exprToks[i].v).toLowerCase(), col: stripTicks(exprToks[i+2].v) });
+        refs.push({ prefix: stripIdentQuotes(exprToks[i].v).toLowerCase(), col: stripIdentQuotes(exprToks[i+2].v) });
         i += 2;
       } else if (exprToks[i].type === "word" && !isKeyword(exprToks[i].v) && !AGGREGATES.has(exprToks[i].v.toLowerCase()) && !WINDOW_FUNCS.has(exprToks[i].v.toLowerCase())) {
         if (!exprToks[i+1] || exprToks[i+1].v !== "(") {
-          refs.push({ prefix: "", col: stripTicks(exprToks[i].v) });
+          refs.push({ prefix: "", col: stripIdentQuotes(exprToks[i].v) });
         }
       }
     }
@@ -1485,10 +1621,21 @@ function analyze(sql) {
     return globalNodes.get(cleanKey);
   }
 
+  function findColKey(colMap, colName) {
+    if (!colMap || !colName) return null;
+    if (colMap.has(colName)) return colName;
+    const low = colName.toLowerCase();
+    for (const k of colMap.keys()) {
+      if (k.toLowerCase() === low) return k;
+    }
+    return null;
+  }
+
   function upsertCol(node, colName, opts = {}) {
     if (!node || !colName || colName === "*") return;
-    const existing = node.colMap.get(colName) || {
-      name: colName,
+    const matchedKey = findColKey(node.colMap, colName) || colName;
+    const existing = node.colMap.get(matchedKey) || {
+      name: matchedKey,
       isKey: false,
       keyTags: new Set(),
       role: opts.role || "",
@@ -1510,12 +1657,12 @@ function analyze(sql) {
     if (opts.expr && !existing.expr) existing.expr = opts.expr;
     if (opts.sources && opts.sources.length) {
       opts.sources.forEach(s => {
-        if (!existing.sources.some(x => x.tableKey === s.tableKey && x.col === s.col)) {
+        if (!existing.sources.some(x => x.tableKey === s.tableKey && x.col.toLowerCase() === s.col.toLowerCase())) {
           existing.sources.push(s);
         }
       });
     }
-    node.colMap.set(colName, existing);
+    node.colMap.set(matchedKey, existing);
   }
 
   function addLink(fromKey, toKey, kind, label = "", leftCol = "", rightCol = "", extra = {}) {
@@ -1536,23 +1683,30 @@ function analyze(sql) {
     });
   }
 
+  function looksLikeTempName(name) {
+    const raw = stripIdentQuotes(name);
+    const short = raw.split(".").pop();
+    return /^(tmp_|temp_|#)/i.test(short) || /^tmp[A-Z0-9]/.test(short);
+  }
+
   function resolveSourceNode(src) {
     let srcType = "physical";
     let dataset = "Source Table";
-    const cleanName = stripTicks(src.name).toLowerCase();
+    const cleanName = stripIdentQuotes(src.name).toLowerCase();
     if (cleanName.startsWith("unnest")) {
       srcType = "physical"; dataset = "Array Unnest";
     } else if (globalNodes.has(cleanName)) {
       srcType = globalNodes.get(cleanName).type;
       dataset = globalNodes.get(cleanName).dataset;
-    } else if (cleanName.startsWith("tmp_")) {
+    } else if (looksLikeTempName(src.name)) {
       srcType = "temp"; dataset = "Temp Table";
     }
     return ensureNode(src.name, src.name, srcType, dataset, "", src.alias);
   }
 
   function analyzeTargetUnit(destNode, toks, unitTitle, unitKind, unitSql) {
-    const legs = splitUnionLegs(toks);
+    const cleanToks = unwrapOuterParens(toks);
+    const legs = splitUnionLegs(cleanToks);
     const localAliasMap = new Map();
     const legSummaries = [];
     const clauseRows = [];
@@ -1562,13 +1716,30 @@ function analyze(sql) {
     }
 
     legs.forEach((leg, legIdx) => {
-      const clauses = splitClauses(leg.toks);
-      const sources = extractSourcesFromTokens(leg.toks);
+      const legToks = unwrapOuterParens(leg.toks);
+      const clauses = splitClauses(legToks);
+      const sources = extractSourcesFromTokens(legToks);
       const legAliasMap = new Map();
       const legSourceNodes = [];
 
+      let subSeq = 1;
       sources.forEach(src => {
-        const sNode = resolveSourceNode(src);
+        let sNode;
+        if (src.isSubquery) {
+          const baseAlias = src.alias || `subquery_${subSeq++}`;
+          const subKey = `${destNode.key}::sub::${baseAlias.toLowerCase()}`;
+          sNode = ensureNode(subKey, baseAlias, "cte", "Subquery", toText(src.subqueryToks), "");
+          analyzeTargetUnit(
+            sNode,
+            src.subqueryToks,
+            `Subquery ${baseAlias} (in ${destNode.name})`,
+            "SUBQUERY",
+            toText(src.subqueryToks)
+          );
+          src.alias = baseAlias;
+        } else {
+          sNode = resolveSourceNode(src);
+        }
         legSourceNodes.push({ ...src, nodeKey: sNode.key });
         legAliasMap.set(sNode.key, sNode.key);
         localAliasMap.set(sNode.key, sNode.key);
@@ -1647,8 +1818,35 @@ function analyze(sql) {
       });
 
       // SELECT projections + column-to-column lineage
-      const selCols = extractSelectDetails(leg.toks);
+      const selCols = extractSelectDetails(legToks);
       selCols.forEach(sc => {
+        if (sc.isWildcard) {
+          const targetSources = sc.wildcardPrefix
+            ? legSourceNodes.filter(s =>
+                s.nodeKey === legAliasMap.get(sc.wildcardPrefix) ||
+                (s.alias && s.alias.toLowerCase() === sc.wildcardPrefix)
+              )
+            : legSourceNodes;
+          targetSources.forEach(srcItem => {
+            const srcNode = globalNodes.get(srcItem.nodeKey);
+            if (!srcNode) return;
+            srcNode.colMap.forEach(c => {
+              if (sc.exceptCols && sc.exceptCols.has(c.name.toLowerCase())) return;
+              if (c.isFilterOnly && !c.isOutput && !c.isKey) return;
+              const inheritsJoin = Boolean(c.isKey && c.keyTags && c.keyTags.has("JOIN"));
+              upsertCol(destNode, c.name, {
+                role: "OUT",
+                isOutput: true,
+                isKey: inheritsJoin,
+                keyTag: inheritsJoin ? "KEY" : undefined,
+                expr: sc.wildcardPrefix ? `${sc.wildcardPrefix}.${c.name}` : c.name,
+                sources: [{ tableKey: srcNode.key, col: c.name }]
+              });
+            });
+          });
+          return;
+        }
+
         if (sc.role === "AGG") destNode.meta.hasAggregates = true;
         if (sc.role === "WIN") destNode.meta.hasWindow = true;
         const resolvedSources = [];
@@ -1659,13 +1857,15 @@ function analyze(sql) {
           if (targetSrcKey && globalNodes.has(targetSrcKey)) {
             const srcNode = globalNodes.get(targetSrcKey);
             upsertCol(srcNode, r.col, { isOutput: false });
-            resolvedSources.push({ tableKey: targetSrcKey, col: r.col });
+            const matchedCol = findColKey(srcNode.colMap, r.col) || r.col;
+            resolvedSources.push({ tableKey: targetSrcKey, col: matchedCol });
           }
         });
         // Check if any direct source column is already marked as a JOIN key
         const inheritsJoin = resolvedSources.some(s => {
           const sn = globalNodes.get(s.tableKey);
-          const scMeta = sn ? sn.colMap.get(s.col) : null;
+          const scKey = sn ? findColKey(sn.colMap, s.col) : null;
+          const scMeta = sn && scKey ? sn.colMap.get(scKey) : null;
           return scMeta && scMeta.isKey && scMeta.keyTags.has("JOIN");
         }) && sc.role === "OUT";
 
@@ -1689,12 +1889,14 @@ function analyze(sql) {
           const pfx = prefixOf(gc);
           if (!destNode.meta.groupByCols.includes(gc)) destNode.meta.groupByCols.push(gc);
           const refKey = legAliasMap.get(pfx) || (legSourceNodes.length === 1 ? legSourceNodes[0].nodeKey : null);
-          const srcColMeta = refKey && globalNodes.has(refKey) ? globalNodes.get(refKey).colMap.get(cName) : null;
+          const srcNode = refKey && globalNodes.has(refKey) ? globalNodes.get(refKey) : null;
+          const srcColKey = srcNode ? findColKey(srcNode.colMap, cName) : null;
+          const srcColMeta = srcNode && srcColKey ? srcNode.colMap.get(srcColKey) : null;
           const isUpstreamMetric = srcColMeta && ["AGG", "WIN", "CALC", "CASE"].includes(srcColMeta.role);
           if (!isUpstreamMetric) {
             upsertCol(destNode, cName, { isKey: true, keyTag: "GRP" });
-            if (refKey && globalNodes.has(refKey)) {
-              upsertCol(globalNodes.get(refKey), cName, { isKey: true, keyTag: "GRP" });
+            if (srcNode) {
+              upsertCol(srcNode, cName, { isKey: true, keyTag: "GRP" });
             }
           }
         });
@@ -1776,17 +1978,36 @@ function analyze(sql) {
     });
   }
 
+  function parseQualifiedTarget(tokens, startIdx) {
+    let idx = startIdx;
+    if (!tokens[idx]) return { name: "", endIdx: idx };
+    let name = stripIdentQuotes(tokens[idx].v);
+    while (
+      idx + 2 < tokens.length &&
+      tokens[idx + 1].v === "." &&
+      (tokens[idx + 2].type === "word" || tokens[idx + 2].v.startsWith("`") || tokens[idx + 2].v.startsWith('"'))
+    ) {
+      name += "." + stripIdentQuotes(tokens[idx + 2].v);
+      idx += 2;
+    }
+    return { name, endIdx: idx };
+  }
+
   let stepIdx = 1;
   rawStatements.forEach(stmtSql => {
     const tokens = tokenize(stmtSql);
     if (!tokens.length) return;
     const first = tokens[0].v.toLowerCase();
-    const second = tokens[1] ? tokens[1].v.toLowerCase() : "";
+
+    // 0. Ignore non-query utility / control statements so they don't spawn empty Final Result nodes
+    if (["drop", "truncate", "declare", "set", "alter", "begin", "end", "assert", "call", "export"].includes(first)) {
+      return;
+    }
 
     // 1. CREATE TEMP FUNCTION
     if (first === "create" && tokens.slice(0, 5).some(t => t.v.toLowerCase() === "function")) {
       const fnIdx = tokens.findIndex(t => t.v.toLowerCase() === "function");
-      const funcName = fnIdx >= 0 && tokens[fnIdx + 1] ? stripTicks(tokens[fnIdx + 1].v) : "temp_udf";
+      const funcName = fnIdx >= 0 && tokens[fnIdx + 1] ? stripIdentQuotes(tokens[fnIdx + 1].v) : "temp_udf";
       const udfNode = ensureNode(funcName, funcName + "()", "udf", "Temporary UDF", stmtSql);
       // Extract params inside first (...)
       const openP = tokens.findIndex((t, idx) => idx > fnIdx && t.v === "(");
@@ -1794,7 +2015,7 @@ function analyze(sql) {
         const closeP = tokens.findIndex((t, idx) => idx > openP && t.v === ")");
         if (closeP > openP) {
           splitTopLevelCommas(tokens.slice(openP + 1, closeP)).forEach(p => {
-            if (p[0]) upsertCol(udfNode, stripTicks(p[0].v), { isKey: true, keyTag: "ARG" });
+            if (p[0]) upsertCol(udfNode, stripIdentQuotes(p[0].v), { isKey: true, keyTag: "ARG" });
           });
         }
       }
@@ -1809,23 +2030,117 @@ function analyze(sql) {
       return;
     }
 
-    // 2. CREATE TEMP TABLE / VIEW ... AS ...
+    // 2. CREATE [OR REPLACE] [TEMP|TEMPORARY] TABLE / VIEW ... AS (...) / DDL
     let isCreate = false;
     let targetName = "";
     let targetType = "temp";
     let selectStartToks = tokens;
 
     if (first === "create") {
-      const tblIdx = tokens.findIndex(t => t.v.toLowerCase() === "table" || t.v.toLowerCase() === "view");
-      const asIdx = tokens.findIndex(t => t.v.toLowerCase() === "as");
-      if (tblIdx >= 0 && asIdx > tblIdx) {
+      let tblIdx = -1;
+      for (let i = 1; i < tokens.length; i++) {
+        if (tokens[i].v === "(") break;
+        const w = tokens[i].v.toLowerCase();
+        if (w === "table" || w === "view") { tblIdx = i; break; }
+      }
+      if (tblIdx >= 0) {
         let nameIdx = tblIdx + 1;
         // Handle IF NOT EXISTS
-        if (tokens[nameIdx] && tokens[nameIdx].v.toLowerCase() === "if") nameIdx += 3;
-        if (tokens[nameIdx]) targetName = stripTicks(tokens[nameIdx].v);
+        if (
+          tokens[nameIdx] && tokens[nameIdx].v.toLowerCase() === "if" &&
+          tokens[nameIdx + 1] && tokens[nameIdx + 1].v.toLowerCase() === "not" &&
+          tokens[nameIdx + 2] && tokens[nameIdx + 2].v.toLowerCase() === "exists"
+        ) {
+          nameIdx += 3;
+        }
+        const parsedTgt = parseQualifiedTarget(tokens, nameIdx);
+        targetName = parsedTgt.name;
+        nameIdx = parsedTgt.endIdx;
+
+        // Find top-level AS after target table name (skips OPTIONS(...), schema (...), PARTITION BY, etc.)
+        let asIdx = -1;
+        let depth = 0;
+        for (let i = nameIdx + 1; i < tokens.length; i++) {
+          if (tokens[i].v === "(") depth++;
+          else if (tokens[i].v === ")") depth--;
+          else if (depth === 0 && tokens[i].type === "word" && tokens[i].v.toLowerCase() === "as") {
+            asIdx = i;
+            break;
+          }
+        }
+
         isCreate = true;
         targetType = tokens[tblIdx].v.toLowerCase() === "view" ? "cte" : "temp";
-        selectStartToks = tokens.slice(asIdx + 1);
+
+        if (asIdx > tblIdx) {
+          selectStartToks = unwrapOuterParens(tokens.slice(asIdx + 1));
+        } else if (targetName) {
+          // DDL without AS SELECT (e.g. CREATE TEMP TABLE t (col1 INT64, col2 STRING) or LIKE / CLONE)
+          const ddlNode = ensureNode(targetName, targetName, targetType, targetType === "temp" ? "Temp Table" : "View", stmtSql);
+          const ddlRows = [];
+          const openP = tokens.findIndex((t, idx) => idx > nameIdx && t.v === "(");
+          if (openP >= 0) {
+            let d = 1, closeP = openP + 1;
+            while (closeP < tokens.length && d > 0) {
+              if (tokens[closeP].v === "(") d++;
+              else if (tokens[closeP].v === ")") d--;
+              closeP++;
+            }
+            const colDefs = splitTopLevelCommas(tokens.slice(openP + 1, closeP - 1));
+            const colNames = [];
+            colDefs.forEach(cd => {
+              if (cd[0] && cd[0].type === "word") {
+                const cn = stripIdentQuotes(cd[0].v);
+                upsertCol(ddlNode, cn, { isOutput: true });
+                colNames.push(cn);
+              }
+            });
+            if (colNames.length) ddlRows.push({ label: `Columns (${colNames.length})`, value: colNames.join(", ") });
+          }
+          const likeIdx = tokens.findIndex((t, idx) => idx > nameIdx && t.type === "word" && ["like", "clone"].includes(t.v.toLowerCase()));
+          if (likeIdx >= 0) {
+            const likeSrc = extractFirstTable(tokens.slice(likeIdx + 1));
+            const sNode = resolveSourceNode(likeSrc);
+            addLink(sNode.key, ddlNode.key, "DATA_FLOW", tokens[likeIdx].v.toUpperCase());
+            ddlRows.push({ label: tokens[likeIdx].v.toUpperCase(), value: sNode.name });
+          }
+          stages.push({
+            title: `Step ${stepIdx++}: Create ${ddlNode.name}`,
+            kind: targetType.toUpperCase(),
+            targetKey: ddlNode.key,
+            summary: `Defines ${targetType === "temp" ? "temp table" : "view"} ${ddlNode.name}.`,
+            rows: ddlRows
+          });
+          return;
+        }
+      }
+    } else if (first === "insert") {
+      let nameIdx = 1;
+      if (tokens[nameIdx] && tokens[nameIdx].type === "word" && ["into", "overwrite"].includes(tokens[nameIdx].v.toLowerCase())) {
+        nameIdx++;
+      }
+      const parsedTgt = parseQualifiedTarget(tokens, nameIdx);
+      if (parsedTgt.name) {
+        let qIdx = parsedTgt.endIdx + 1;
+        // Skip optional column list (col1, col2) before SELECT / WITH
+        if (tokens[qIdx] && tokens[qIdx].v === "(") {
+          let d = 1, k = qIdx + 1;
+          while (k < tokens.length && d > 0) {
+            if (tokens[k].v === "(") d++;
+            else if (tokens[k].v === ")") d--;
+            k++;
+          }
+          const inner = unwrapOuterParens(tokens.slice(qIdx, k));
+          if (!isQueryTokens(inner)) qIdx = k;
+        }
+        const candToks = unwrapOuterParens(tokens.slice(qIdx));
+        if (isQueryTokens(candToks)) {
+          targetName = parsedTgt.name;
+          const existing = globalNodes.get(stripIdentQuotes(targetName).toLowerCase());
+          targetType = existing ? existing.type : "temp";
+          isCreate = true;
+          selectStartToks = candToks;
+        }
       }
     }
 
@@ -1870,12 +2185,29 @@ function analyze(sql) {
 
   globalNodes.forEach(node => {
     if (node.type === "temp" || node.type === "cte" || node.type === "output") {
-      const scopeLinks = globalLinks.filter(l => l.to === node.key || l.from === node.key);
-      const keys = new Set([node.key]);
+      const ownedSubs = new Set();
+      let added = true;
+      while (added) {
+        added = false;
+        globalNodes.forEach(cand => {
+          if (cand.dataset === "Subquery" && !ownedSubs.has(cand.key)) {
+            if (
+              cand.key.startsWith(node.key + "::sub::") ||
+              Array.from(ownedSubs).some(sk => cand.key.startsWith(sk + "::sub::"))
+            ) {
+              ownedSubs.add(cand.key);
+              added = true;
+            }
+          }
+        });
+      }
+      const focusKeys = new Set([node.key, ...ownedSubs]);
+      const scopeLinks = globalLinks.filter(l => focusKeys.has(l.to) || l.from === node.key);
+      const keys = new Set(focusKeys);
       scopeLinks.forEach(l => { keys.add(l.from); keys.add(l.to); });
-      const scopeBridges = siblingJoins.filter(b => b.targetKey === node.key || (keys.has(b.leftKey) && keys.has(b.rightKey)));
+      const scopeBridges = siblingJoins.filter(b => focusKeys.has(b.targetKey) || (keys.has(b.leftKey) && keys.has(b.rightKey)));
       scopes.push({
-        label: node.name,
+        label: node.dataset === "Subquery" ? `${node.name} (subquery)` : node.name,
         kind: node.type,
         er: {
           tables: Array.from(keys).map(k => globalNodes.get(k)).filter(Boolean),
@@ -2158,6 +2490,16 @@ function renderER() {
     PLANNED: "#10b981"
   };
 
+  function getColY(yMap, colName) {
+    if (!yMap || !colName) return undefined;
+    if (yMap.has(colName)) return yMap.get(colName);
+    const low = colName.toLowerCase();
+    for (const [k, v] of yMap.entries()) {
+      if (k.toLowerCase() === low) return v;
+    }
+    return undefined;
+  }
+
   const outCount = new Map(), inCount = new Map();
   const linkGeoms = dedupLinks.map(l => {
     const aIdx = tables.findIndex(t => t.key === l.from);
@@ -2170,13 +2512,15 @@ function renderER() {
     const yMapA = colRowPositions.get(tA.key);
     const yMapB = colRowPositions.get(tB.key);
 
-    let y1 = yMapA && l.leftCol && yMapA.has(l.leftCol)
-      ? yMapA.get(l.leftCol)
+    const matchedLeftY = getColY(yMapA, l.leftCol);
+    let y1 = matchedLeftY !== undefined
+      ? matchedLeftY
       : pos[aIdx].y + Math.min(26 + (outCount.get(l.from) || 0) * 16, hA - 16);
     outCount.set(l.from, (outCount.get(l.from) || 0) + 1);
 
-    let y2 = yMapB && l.rightCol && yMapB.has(l.rightCol)
-      ? yMapB.get(l.rightCol)
+    const matchedRightY = getColY(yMapB, l.rightCol);
+    let y2 = matchedRightY !== undefined
+      ? matchedRightY
       : pos[bIdx].y + Math.min(26 + (inCount.get(l.to) || 0) * 16, hB - 16);
     inCount.set(l.to, (inCount.get(l.to) || 0) + 1);
 
@@ -2218,8 +2562,8 @@ function renderER() {
     if (seenBridges.has(bKey)) return;
     seenBridges.add(bKey);
 
-    const yA = (colRowPositions.get(b.leftKey) && colRowPositions.get(b.leftKey).get(b.leftCol)) || (pos[aIdx].y + 30);
-    const yB = (colRowPositions.get(b.rightKey) && colRowPositions.get(b.rightKey).get(b.rightCol)) || (pos[bIdx].y + 30);
+    const yA = getColY(colRowPositions.get(b.leftKey), b.leftCol) || (pos[aIdx].y + 30);
+    const yB = getColY(colRowPositions.get(b.rightKey), b.rightCol) || (pos[bIdx].y + 30);
 
     const sameCol = Math.abs(pos[aIdx].x - pos[bIdx].x) < 40;
     const xA = sameCol ? pos[aIdx].x : (pos[aIdx].x < pos[bIdx].x ? pos[aIdx].x + TABLE_WIDTH : pos[aIdx].x);
@@ -2353,7 +2697,15 @@ function renderER() {
     const isSel = state.selectedNodeKey === t.key ? "selected" : "";
     const isPlanHit = planPathSet.has(t.key) ? "plan-hit" : "";
     const displayName = t.name.length > 26 ? "…" + t.name.slice(-25) : t.name;
-    const typeLabel = typeCls === "physical" ? "SOURCE" : typeCls === "planned" ? "NEW EXTERNAL" : typeCls.toUpperCase();
+    const typeLabel = t.dataset === "Subquery"
+      ? "SUBQUERY"
+      : t.dataset === "View"
+        ? "VIEW"
+        : typeCls === "physical"
+          ? "SOURCE"
+          : typeCls === "planned"
+            ? "NEW EXTERNAL"
+            : typeCls.toUpperCase();
 
     svg += `<g class="er-table ${typeCls} ${isSel} ${isPlanHit}" data-key="${t.key}">`;
     svg += `<rect class="er-card ${typeCls}" x="${x}" y="${y}" width="${TABLE_WIDTH}" height="${h}"/>`;
@@ -2410,7 +2762,10 @@ function renderER() {
     }
 
     if (!sec.keys.length && !sec.data.length && !sec.filters.length && !sec.plannedRow.length) {
-      svg += `<text class="er-col-name" x="${x+12}" y="${cy+16}" style="fill:#64748b;">${t.colMap.size} columns (keys view)</text>`;
+      const emptyLabel = state.density === "compact" && t.colMap.size > 0
+        ? `${t.colMap.size} columns (keys view)`
+        : `${t.colMap.size} columns`;
+      svg += `<text class="er-col-name" x="${x+12}" y="${cy+16}" style="fill:#64748b;">${emptyLabel}</text>`;
     }
 
     svg += `</g>`;
